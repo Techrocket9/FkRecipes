@@ -877,7 +877,7 @@ func TestCustomizerPlanRefusals(t *testing.T) {
 					Packs: sawPacks, Count: count, Seconds: sawSeconds,
 				}})
 			},
-			want:     "fkrecipes: the technology steel-axes must name exactly one of CostOf, Unit, CostBy or CostFrom",
+			want:     "fkrecipes: the technology steel-axes must name exactly one of CostOf, CostOfTech, Unit, CostBy or CostFrom",
 			dataOnly: true,
 		},
 		{
@@ -1016,7 +1016,7 @@ func TestCustomizerPlanRefusals(t *testing.T) {
 			// The data planner's own sentence, because "pick one" is what an
 			// author reads best; the binding walk steps past a declaration
 			// that names two costs rather than answering in front of it.
-			want:     "fkrecipes: the technology steel-axes must name exactly one of CostOf, Unit, CostBy or CostFrom",
+			want:     "fkrecipes: the technology steel-axes must name exactly one of CostOf, CostOfTech, Unit, CostBy or CostFrom",
 			dataOnly: true,
 		},
 	}

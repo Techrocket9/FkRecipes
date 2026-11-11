@@ -346,7 +346,7 @@ A fallback on a recipe's **ingredient text** carries one sentence more, because 
 
 The line above is ONE SENTENCE TO A PLAYER AND MAY BE SEVERAL ELEMENTS in the prototype. A localised string element may hold 200 bytes and the engine refuses the whole load over it, naming the element, and the sentences here run past that as soon as a setting name is in them. So every literal this library writes into an ITEM's, a RECIPE's or a TECHNOLOGY's `localised_name` or `localised_description` is filled to at most 180 bytes and broken at a space, and the engine joins the pieces back together with nothing between them. Your own `Description` and `DisplayName` go the same way, so neither has a length you have to keep under. A SETTING prototype is exempt from that ceiling and nothing composed onto one is split: measured on Factorio 2.0.77, a `string-setting` whose `localised_description` held a single 5000-byte element loaded with exit 0 and no message of any kind. Nothing about the text a player reads changes; what changes is a test that compares a whole `localised_description` value rather than the sentence it renders.
 
-A degradation the player's mod set caused writes its own trailing line in the same place and in the same voice, and it names no setting, because nothing was stored and there is nothing for anybody to go and fix. There are eleven of them, and this is all of them:
+A degradation the player's mod set caused writes its own trailing line in the same place and in the same voice, and it names no setting, because nothing was stored and there is nothing for anybody to go and fix. There are eleven of them, and with the one pointer below this is all of them:
 
 ```
 This game has no military-science-pack, so this research was priced without it. The reason is in the log.
@@ -360,6 +360,12 @@ Two ingredients resolved onto iron-plate and the total was above what one slot h
 Two ingredients resolved onto water and the total was above the largest amount the game can hold, so it was capped at 1e301. The reason is in the log.
 Requiring logistics-3 would loop this game's technology tree, so this research was left without that prerequisite. The reason is in the log.
 Making this research a prerequisite of logistics-3 would loop this game's technology tree, so it was left out of it. The reason is in the log.
+```
+
+One more line points rather than tells. A technology priced with `CostOfTech` copies the cost another technology in your plan ended up with, so whatever happened to that cost happened to both; where the source carries one of the lines above, or the player's fallback line, the copy carries this one instead of repeating it (except for the two lines about a loop in the technology tree, which are written after every cost is settled and are about the source's place in the tree, not its price), because the source's sentence can name a setting the copy does not read or say the source has no prerequisite while the copy's prerequisite is that very source:
+
+```
+This research costs what steelworks-balancer costs, and the description of that research says what happened to its cost in this game.
 ```
 
 A resolve-or-drop ingredient ladder that leaves the recipe with something to craft gets no such line, on purpose: it is what the ladder is for, and the library discloses it on the settings screen instead, in the ladder sentence it composes onto an ingredient dropdown's description and onto every text setting whose ladder nothing beside it already discloses. That sentence names all three things a ladder does, the mod's next name for an entry your mods lack, the entry left out where the mod offers nothing more, and two entries that land on one name having their amounts added, so a player reading the field knows the list the game builds can be shorter than the one the tooltip shows. Where the ladders run out on EVERY entry, the sentence stops being enough and the recipe carries a line of its own, the fifth in the block above: a recipe with no ingredients costs nothing to craft, which is a balance change nobody chose rather than a shorter list. Everything else in the block is presence, arithmetic or tree shape a player cannot check anywhere: a science pack that is no longer in a price, a research that now costs nothing, a cost copied from a technology whose own price could not be read, an amount capped at a ceiling, a prerequisite dropped to open a loop, and a research that hangs off nothing because no technology it takes its cost from has a cost this library can use.
@@ -508,6 +514,20 @@ fkrecipes: ERROR: steel-axes: the steel-processing cost names no science pack th
 
 That line is not about anything the player typed and points at no setting; the technology's tooltip carries the same fact. The same pair is written where the chosen source's pack list is in a form this library cannot read, with `holds a table this library cannot copy faithfully` in place of `names no science pack this game has`. `CostOf` has no `Fallback` behind it, so a copy there that keeps no pack is emitted with an empty unit instead, as below. If the `Fallback` loses every pack as well, the line below names both sets in the order they were asked and each pack once: the packs the copied unit lost first, then the rungs the `Fallback`'s own ladders tried. If the technology also declares `CostFrom` and the player has typed a pack list into it, neither the line nor the tooltip sentence is written at all, because the cost that applies is then theirs and not the one you declared.
 
+`CostOfTech` copies the cost of a technology **your own plan** declares, which `CostOf` cannot do: `CostOf` asks the game, and the game does not have your plan's technologies while your plan is being made. It takes the handle the other declaration returned, and it copies what that technology ENDED UP costing rather than what it declared: the unit and the `max_level` it settled on after its tier, its `Fallback`, its pack filter and whatever the player typed into the settings beside it. So a second research declared this way costs exactly what the first one costs under every setting and on every mod set, a fallen-back or packless source included, and nothing is asked of the game a second time.
+
+```go
+balancer := lib.LegacyTechnology("bbb-balancer", fkrecipes.TechSpec{CostBy: &tier, CostFrom: &custom, Unlocks: []fkrecipes.RecipeRef{part}})
+lib.LegacyTechnology("bbb-lane-balancer", fkrecipes.TechSpec{CostOfTech: balancer, Unlocks: []fkrecipes.RecipeRef{lanePart}})
+```
+
+```rust
+let balancer = lib.legacy_technology("bbb-balancer", TechSpec { cost_by: Some(tier), cost_from: Some(custom), unlocks: vec![part], ..Default::default() });
+lib.legacy_technology("bbb-lane-balancer", TechSpec { cost_of_tech: balancer, unlocks: vec![lane_part], ..Default::default() });
+```
+
+The prerequisite moves with the unit here as it does for `CostBy`: the source becomes the copy's only prerequisite, even where the source itself fell back and hangs off nothing, so `CostOfTech` does not combine with `After`, `AfterTech` or `Before`. The copy writes no log line of its own, because every question about that cost was asked once already and the lines it earned are the source's; where the source's tooltip carries a line, the copy's carries one sentence pointing at it, shown with the others under [Ingredients the player writes](#ingredients-the-player-writes). The source's `EnabledBy` is the source's: the copy is switched by its own `EnabledBy` or by nothing, exactly as an `AfterTech` technology is, so a copy whose source is switched off stays visible with a hidden prerequisite and cannot be researched; give the copy the same `EnabledBy` where that is not what you want. A recipe it unlocks is emitted disabled like any other. A chain of copies resolves in declaration order. A handle another plan issued is refused by name, and so is any cost source beside it.
+
 `Unit` is the escape hatch when no existing technology has the price you want. It takes a count, a time in seconds and a list of science packs. A pack is a presence ladder like an ingredient: `Pack{Name: "automation-science-pack", Amount: 1}` is a one-rung ladder, `Fallbacks` adds rungs, and a pack whose rungs are all absent is dropped with a log line. A unit whose packs all drop is EMITTED WITH NO SCIENCE PACK, naming every rung it tried, and the technology says so in its own tooltip. A unit DECLARED with no pack at all is still refused, because that check reads only your declaration.
 
 ```
@@ -557,7 +577,7 @@ fkrecipes: steel-axes: logistics-3 is absent, so InsertBetween degrades to After
 
 `Before` without `After` is refused: a splice needs both ends.
 
-`AfterTech` anchors on a technology **your own plan** declares, which is how you chain your own research. It takes a handle rather than a name, so it cannot degrade and needs no presence check. It does not combine with `Before`, because a splice rearranges technologies that already exist.
+`AfterTech` anchors on a technology **your own plan** declares, which is how you chain your own research. It takes a handle rather than a name, so it cannot degrade and needs no presence check. It does not combine with `Before`, because a splice rearranges technologies that already exist. Where the second research should also cost what the first one costs, use `CostOfTech` instead, which places it after the first one by itself: see [Cost](#cost).
 
 ```go
 first := lib.Technology("hardened-steel", fkrecipes.TechSpec{CostOf: "logistics-2", After: "steel-processing"})

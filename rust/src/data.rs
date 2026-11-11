@@ -559,7 +559,7 @@ impl Lib {
             // refused.
             if named_cost_sources(&t.spec) != 1 {
                 return Err(format!(
-                    "{}the technology {} must name exactly one of CostOf, Unit, CostBy or CostFrom",
+                    "{}the technology {} must name exactly one of CostOf, CostOfTech, Unit, CostBy or CostFrom",
                     at, t.name
                 ));
             }
@@ -575,6 +575,41 @@ impl Lib {
                     "{}the technology {} names CostBy with a placement; the prerequisite moves with the unit, so CostBy places the technology itself",
                     at, t.name
                 ));
+            }
+            // `cost_of_tech` places the technology by the same rule, so the same
+            // three fields are a second opinion about the same edge.
+            let src = t.spec.cost_of_tech;
+            if src.index != 0 {
+                if !t.spec.after.is_empty()
+                    || !t.spec.before.is_empty()
+                    || t.spec.after_tech.index != 0
+                {
+                    return Err(format!(
+                        "{}the technology {} names CostOfTech with a placement; the prerequisite moves with the unit, so CostOfTech places the technology itself",
+                        at, t.name
+                    ));
+                }
+                if !self.valid_tech(src) {
+                    return Err(format!(
+                        "{}the technology {} names a CostOfTech technology that this plan never declared",
+                        at, t.name
+                    ));
+                }
+                // A COST IS COPIED ONCE IT IS SETTLED, and the walk settles
+                // costs in declaration order, so the source has to come first.
+                // A handle this plan issued always does, because it exists only
+                // after the technology it names; this is what keeps any other
+                // handle (one naming this technology itself, or one after it)
+                // from reading a resolution that has not been written yet, and
+                // it is also why no chain of copies can be a ring.
+                // 1-based: the source sits at src.index - 1, which has to be
+                // below this technology's own i.
+                if src.index > i {
+                    return Err(format!(
+                        "{}the technology {} names a CostOfTech technology declared at or after it; a cost is copied from a technology this plan declared before it",
+                        at, t.name
+                    ));
+                }
             }
             if let Some(by) = &t.spec.cost_by {
                 if !self.valid_dropdown_setting(by.setting) {
@@ -653,8 +688,12 @@ impl Lib {
                 // and has nothing named to check: its ladder is walked at
                 // resolution, where a source that cannot be used is stepped
                 // past rather than refused. A CostFrom one names no source at
-                // all: its whole unit comes from the player's settings.
-                None if has_cost_by || t.spec.cost_from.is_some() => {}
+                // all: its whole unit comes from the player's settings. A
+                // CostOfTech one names a technology of this plan's own, whose
+                // cost was checked where that technology was declared.
+                None if has_cost_by
+                    || t.spec.cost_from.is_some()
+                    || t.spec.cost_of_tech.index != 0 => {}
                 None => {
                     if !w.tech_exists(&t.spec.cost_of) {
                         return Err(format!(
@@ -924,6 +963,38 @@ impl Lib {
                         full
                     )),
                 }
+            }
+
+            // A COST THIS PLAN ALREADY SETTLED, copied rather than recomputed.
+            // The source was resolved earlier in this same walk (`validate`
+            // holds it to an earlier declaration), so its entry in `res.techs`
+            // is final: the unit after its ladder, its fallback, its pack filter
+            // and the player's settings beside it, and the level cap that rode
+            // along. NOTHING IS ASKED OF THE GAME HERE AND NO LINE IS WRITTEN,
+            // because every question about that cost was asked once already and
+            // the lines it earned are the source's own.
+            if t.spec.cost_of_tech.index != 0 {
+                let s = t.spec.cost_of_tech.index - 1;
+                let (src, from) = (&self.techs[s], &res.techs[s]);
+                // Cloned, which in Rust is the whole of not aliasing: the two
+                // prototypes own their values.
+                rt.unit = Some(tech_unit(src, from));
+                rt.max_level = tech_max_level(w, src, from);
+                // THE PREREQUISITE MOVES WITH THE UNIT, and the source is this
+                // plan's own prototype, so there is nothing to probe or drop.
+                rt.prereqs = vec![src.emitted_name(prefix)];
+                // THE SOURCE'S NOTE IS NOT REPEATED, it is POINTED AT. Every
+                // note resolution can leave on a technology is about its cost
+                // (one of them about its prerequisite too, which is the
+                // source's and not this technology's), so a copy of the
+                // sentence could say something false here; that this cost is
+                // the source's, and that the source's own tooltip says what
+                // happened to it, is true whichever note it was.
+                if !res.tech_notes[s].is_empty() {
+                    res.note_on(tgt, copied_cost_note(&src.emitted_name(prefix)));
+                }
+                res.techs.push(rt);
+                continue;
             }
 
             // A HAND-ROLLED UNIT'S PACKS, before the tree placement, in the
@@ -1431,14 +1502,16 @@ pub(crate) struct ResolvedTech {
     /// with it.
     ///
     /// `unit` is Some for every cost shape that RESOLVED one, which is now all
-    /// four: `cost_of` copies its source's unit verbatim and then filters the
+    /// five (`cost_of_tech` copies its source's, beside the four that compute
+    /// one): `cost_of` copies its source's unit verbatim and then filters the
     /// science packs out of it, so the unit it settles on is a fact about this
     /// game rather than a value the emit layer can read back for itself. It is
     /// None only where the technology named no cost at all, and for a
     /// `cost_of` whose source carries no unit, which `validate` has already
-    /// refused. `max_level` is still a CostBy answer alone: a `cost_of` reads its
-    /// source's cap at emit, and a price this plan wrote has no source
-    /// technology to read one from.
+    /// refused. `max_level` is a CostBy answer and a `cost_of_tech` one, the
+    /// second copied off the source's own: a `cost_of` reads its source's cap
+    /// at emit, and a price this plan wrote has no source technology to read
+    /// one from.
     pub(crate) unit: Option<Value>,
     pub(crate) max_level: Option<Value>,
     pub(crate) has_enabled_by: bool,
@@ -2163,7 +2236,7 @@ pub(crate) fn with_destruction(note: String, destroys_inputs: bool) -> String {
 /// description, in the voice [`fallback_note`] established and for the same
 /// reason: THE LOG IS NOT A DISCLOSURE.
 ///
-/// ELEVEN OF THEM, AND THIS IS THE WHOLE LIST. Nine are immediately below, in the
+/// TWELVE OF THEM, AND THIS IS THE WHOLE LIST. Ten are immediately below, in the
 /// order this file defines them; the last two sit further down beside the cycle
 /// LINES they go with, because the cycle walk runs after resolution and reads
 /// both from `cycle.rs`. (The Go half keeps that pair in `cycle.go` itself,
@@ -2190,6 +2263,8 @@ pub(crate) fn with_destruction(note: String, destroys_inputs: bool) -> String {
 ///                         form, and a declared cost sits behind it
 /// unreadable_copy_note    the same list with nothing declared behind it, so
 ///                         the unit is emitted with no packs at all
+/// copied_cost_note        a `cost_of_tech` source carries a note of its own,
+///                         and the technology copying its cost points at it
 /// clamped_item_note       two ladders landed on one item above 65535
 /// clamped_fluid_note      two ladders landed on one fluid above 1e301
 /// cycle_prereq_note       a prerequisite this plan made would loop the tree
@@ -2390,6 +2465,29 @@ pub(crate) fn unreadable_source_note(source: &str) -> String {
 pub(crate) fn unreadable_copy_note(source: &str) -> String {
     format!(
         "The {} cost this research copies cannot be read in this game, so it takes no science pack at all. The reason is in the log.",
+        source
+    )
+}
+
+/// `copied_cost_note` is what a `cost_of_tech` technology carries when the
+/// technology it takes its cost from carries a note of its own.
+///
+/// IT POINTS RATHER THAN REPEATS, and repeating would be wrong in a way a
+/// player could act on. The source's note can say the source has no
+/// prerequisite ([`unpriced_source_note`]), and this technology's prerequisite
+/// IS the source; it can name a setting the player typed into
+/// ([`fallback_note`]) that is not this technology's to name. What is true of
+/// this technology whichever sentence the source carries is that its cost is
+/// that one, and that the source's own tooltip says what happened to it. It
+/// names no tree position and no setting, and it is the same sentence however
+/// far down a chain of copies the technology sits, because each link's own note
+/// is the one it points at.
+///
+/// IT IS NOT MARKED A PLAYER'S FALLBACK in the composer table: it names no
+/// field to go and fix, and the note it points at does where there is one.
+pub(crate) fn copied_cost_note(source: &str) -> String {
+    format!(
+        "This research costs what {} costs, and the description of that research says what happened to its cost in this game.",
         source
     )
 }
@@ -2787,20 +2885,8 @@ fn tech_proto(
     // cost_of is one named point for cost AND position, so it reads the cap
     // too: an infinite source technology produces an infinite copy. A
     // hand-rolled UnitSpec has no source to read, and gets no cap.
-    if t.spec.cost_by.is_some() {
-        // The ladder already read the cap off the source it settled on, and
-        // dropped it if it was one this library could not carry.
-        if let Some(level) = &rt.max_level {
-            pairs.push(kv("max_level", level.clone()));
-        }
-    } else if t.spec.unit.is_none() && t.spec.cost_from.is_none() {
-        // A present-but-nil read is a value this library could not carry (a
-        // LuaObject, or a table with a key it drops); emitting it would write
-        // a nil max_level into the prototype.
-        match w.tech_max_level(&t.spec.cost_of) {
-            Some(Value::Nil) | None => {}
-            Some(level) => pairs.push(kv("max_level", level)),
-        }
+    if let Some(level) = tech_max_level(w, t, rt) {
+        pairs.push(kv("max_level", level));
     }
     if !t.spec.unlocks.is_empty() {
         let mut effects = Vec::with_capacity(t.spec.unlocks.len());
@@ -2832,6 +2918,30 @@ fn tech_proto(
     }
     pairs.extend(t.spec.extra.iter().cloned());
     Value::Map(pairs)
+}
+
+/// The level cap a technology emits, and the one a `cost_of_tech` copy takes
+/// from its source: the two readers are why it is a function of its own.
+fn tech_max_level(w: &dyn World, t: &TechDecl, rt: &ResolvedTech) -> Option<Value> {
+    // A tier read its cap off the source it settled on, and dropped it if it
+    // was one this library could not carry; a copy of this plan's own
+    // technology took the cap that technology settled on. Both are answers
+    // resolution already holds.
+    if t.spec.cost_by.is_some() || t.spec.cost_of_tech.index != 0 {
+        return rt.max_level.clone();
+    }
+    // A hand-rolled cost has no source technology to read a cap from, and a
+    // custom one has none either.
+    if t.spec.unit.is_some() || t.spec.cost_from.is_some() {
+        return None;
+    }
+    // A present-but-nil read is a value this library could not carry (a
+    // LuaObject, or a table with a key it drops); emitting it would write a
+    // nil max_level into the prototype.
+    match w.tech_max_level(&t.spec.cost_of) {
+        Some(Value::Nil) | None => None,
+        level => level,
+    }
 }
 
 fn tech_unit(t: &TechDecl, rt: &ResolvedTech) -> Value {

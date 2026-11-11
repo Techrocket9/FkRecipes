@@ -1337,6 +1337,7 @@ fn dropdown_switch_line(where_: &str) -> String {
 pub(crate) fn named_cost_sources(spec: &TechSpec) -> usize {
     [
         !spec.cost_of.is_empty(),
+        spec.cost_of_tech.index != 0,
         spec.unit.is_some(),
         spec.cost_by.is_some() || spec.cost_from.is_some(),
     ]

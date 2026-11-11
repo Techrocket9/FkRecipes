@@ -772,7 +772,7 @@ var refusalClasses = []refusalClass{
 		except: exceptUnreachable,
 	},
 	{
-		file: "data.go", fn: "validate", class: classMixed, n: 47,
+		file: "data.go", fn: "validate", class: classMixed, n: 50,
 		sites: []environmentalSite{
 			{fragment: "the item  already exists in data.raw", except: exceptOverwrites},
 			{fragment: "the recipe  already exists in data.raw", except: exceptOverwrites},
@@ -786,7 +786,7 @@ var refusalClasses = []refusalClass{
 			{fragment: "the unit of  holds a table", except: exceptEngineRefuses},
 			{fragment: "the max_level of  holds a table", except: exceptEngineRefuses},
 		},
-		why: "the three data.raw collisions, the two named-prototype probes and the six CostOf sentences are what it asks the game; the other thirty-six read the declaration",
+		why: "the three data.raw collisions, the two named-prototype probes and the six CostOf sentences are what it asks the game; the other thirty-nine read the declaration, three of them CostOfTech's, which names a technology this plan declares and so asks the game nothing",
 	},
 	{file: "data.go", fn: "validateIngredients", class: classDeclaration},
 	{file: "data.go", fn: "validateNoDuplicatePacks", class: classDeclaration},
@@ -1215,6 +1215,11 @@ var noteComposers = []noteComposer{
 		name: "unreadableCopyNote", bytes: 121,
 		what:  "the same list with nothing declared behind it, so the unit is emitted with no packs at all",
 		empty: func() string { return unreadableCopyNote("") },
+	},
+	{
+		name: "copiedCostNote", bytes: 114,
+		what:  "the technology a CostOfTech copies carries a note of its own, so the copy points at it rather than repeating it",
+		empty: func() string { return copiedCostNote("") },
 	},
 	{
 		name: "clampedItemNote", bytes: 128,

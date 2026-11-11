@@ -799,6 +799,23 @@ jqassert "the prerequisite moved with the copied unit" "$DDUMP" \
   '.technology["fkrecipes-example-hardened-tips"].prerequisites == ["physical-projectile-damage-7"]'
 jqassert "the ladder stepped past the technology no install has" "$DDUMP" \
   '.technology["tungsten-hardening"] == null'
+# COST OF A TECHNOLOGY THIS PLAN DECLARES. tip-finishing names hardened-tips by
+# handle (CostOfTech) and copies what it SETTLED ON, so each side is read out of
+# the same dump: "the copy is the source's cost" rather than a number written
+# here. The level cap rides along, the source is the sole prerequisite, the
+# recipe it unlocks starts disabled, and a source with no note hands the copy
+# none either.
+jqassert "the copied research costs what its source settled on" "$DDUMP" \
+  '.technology["fkrecipes-example-tip-finishing"].unit == .technology["fkrecipes-example-hardened-tips"].unit'
+jqassert "the copied research carries its source's level cap" "$DDUMP" \
+  '.technology["fkrecipes-example-tip-finishing"].max_level == .technology["fkrecipes-example-hardened-tips"].max_level'
+jqassert "the copied research hangs off its source alone" "$DDUMP" \
+  '.technology["fkrecipes-example-tip-finishing"].prerequisites == ["fkrecipes-example-hardened-tips"]'
+jqassert "the recipe the copied research unlocks starts disabled" "$DDUMP" \
+  '.recipe["fkrecipes-example-hardened-tip-rivet"].enabled == false'
+jqassert "a copy of a source with no note carries none" "$DDUMP" \
+  '(.technology["fkrecipes-example-hardened-tips"] | has("localised_description") and (.localised_description | length) == 2) and
+   (.technology["fkrecipes-example-tip-finishing"] | has("localised_description") | not)'
 jqassert "all seventeen generated settings reached the settings dump" "$DSDUMP" \
   '[paths(scalars) | select(length > 1) | .[1]] | map(select(startswith("fkrecipes-example-"))) | unique | length == 17'
 # The one-sided NumericSpec arms, in the engine's own settings dump rather than
@@ -1193,6 +1210,18 @@ jqassert "the technology whose pack text was set aside says so in its own toolti
   '.technology["fkrecipes-example-hardened-tips"].localised_description ==
    ["", "Every level puts a harder edge on the same tools.",
     "\nThe stored value of fkrecipes-example-tips-packs could not be used, so the game loaded as though that setting had been left alone. The reason is in the log."]'
+# AND THE RESEARCH THAT COPIES IT costs what the source ended up costing, the
+# player's numbers and the tier's fallen-back packs included, and its own
+# tooltip POINTS at the source rather than repeating a sentence that names a
+# setting it does not read. The description key it opens with is the author's
+# own optional entry, which this mod does not define, so it renders as the
+# note alone.
+jqassert "the copied research costs what the fallen-back source costs" "$FDUMP" \
+  '.technology["fkrecipes-example-tip-finishing"].unit == .technology["fkrecipes-example-hardened-tips"].unit'
+jqassert "the copied research points at its source in its own tooltip" "$FDUMP" \
+  '.technology["fkrecipes-example-tip-finishing"].localised_description ==
+   ["", ["?", ["", ["technology-description.fkrecipes-example-tip-finishing"], "\n"], ""],
+    "This research costs what fkrecipes-example-hardened-tips costs, and the description of that research says what happened to its cost in this game."]'
 # AND A PROTOTYPE NOTHING FELL BACK ON CARRIES NO NOTE, which is what says the
 # line is a consequence of the fallback rather than something every prototype
 # now has. The chain recipe in this row took the list the player TYPED, so

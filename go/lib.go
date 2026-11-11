@@ -981,7 +981,7 @@ type TechSpec struct {
 	// CostChoices. CostFrom puts the cost's three numbers in the player's
 	// hands: see CustomCost.
 	//
-	// CostOf, Unit and the CostBy/CostFrom pair are EXCLUSIVE, and CostBy and
+	// CostOf, CostOfTech, Unit and the CostBy/CostFrom pair are EXCLUSIVE, and CostBy and
 	// CostFrom are the one combination: the dropdown is the tier and the three
 	// settings overwrite it field by field. CostFrom alone is placed by the
 	// ordinary placement fields; beside a CostBy the tier's own source
@@ -990,6 +990,29 @@ type TechSpec struct {
 	Unit     *UnitSpec
 	CostBy   *CostChoices
 	CostFrom *CustomCost
+
+	// CostOfTech copies the cost of a technology THIS PLAN declares, which
+	// CostOf cannot: CostOf asks the game, and the game does not have this
+	// plan's own technologies yet. It is the fourth exclusive cost source.
+	//
+	// WHAT IS COPIED IS WHAT THE SOURCE ENDED UP WITH, not what it declared:
+	// the unit and the level cap the source settled on after its own ladder,
+	// its fallback, its pack filter and the player's settings beside it, so a
+	// second research priced this way costs exactly what the first one costs
+	// under every setting and every mod set, packless and fallen back
+	// included. Nothing is asked of the game a second time, so no log line is
+	// written for a cost this technology did not compute.
+	//
+	// THE PREREQUISITE MOVES WITH THE UNIT, the rule CostBy follows: the
+	// source becomes this technology's sole prerequisite, so CostOfTech does
+	// not combine with After, AfterTech or Before. A source whose own
+	// description carries a note about its cost hands this technology one
+	// sentence pointing at it, and nothing about tree position.
+	//
+	// The handle is one this plan issued, so it always names a technology
+	// declared earlier; a chain of copies resolves in declaration order. The
+	// zero value is no source.
+	CostOfTech TechRef
 
 	// Tree placement, and exactly one anchor. After names a technology the
 	// GAME has; AfterTech names one THIS PLAN declares, which is how a plan

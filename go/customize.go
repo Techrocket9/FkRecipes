@@ -229,7 +229,7 @@ func (l *Lib) numberSettingBindings() []numberBinding {
 // pairing is still two, so Unit beside either is refused exactly as it was.
 func namedCostSources(spec *TechSpec) int {
 	named := 0
-	for _, set := range []bool{spec.CostOf != "", spec.Unit != nil, spec.CostBy != nil || spec.CostFrom != nil} {
+	for _, set := range []bool{spec.CostOf != "", spec.CostOfTech.index != 0, spec.Unit != nil, spec.CostBy != nil || spec.CostFrom != nil} {
 		if set {
 			named++
 		}

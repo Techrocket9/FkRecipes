@@ -356,7 +356,7 @@ mod guest {
         // and THE PREREQUISITE MOVES WITH THE UNIT: whichever source pays for
         // this one also becomes the thing it hangs off, so cost and tree
         // position never disagree.
-        lib.technology(
+        let tips = lib.technology(
             "hardened-tips",
             TechSpec {
                 icon: String::from("__fkrecipes-example__/graphics/technology/hardened-tips.png"),
@@ -544,6 +544,38 @@ mod guest {
                 }),
                 unlocks: vec![bracket, tie],
                 display_name: String::from("Scaffold raising"),
+                ..Default::default()
+            },
+        );
+
+        // A SECOND RESEARCH AFTER THE FIRST, AT EXACTLY ITS PRICE. `cost_of`
+        // asks the game, which does not have this plan's own technologies, so
+        // `cost_of_tech` names one by handle and copies what it SETTLED ON: the
+        // chosen tier, the player's numbers over it, a fallback or an emptied
+        // unit alike, with the level cap that rode along. The source becomes
+        // the prerequisite, so no placement field goes beside it. Declared last
+        // of both kinds so nothing above moves.
+        let tip_rivets = lib.recipe(
+            rivet,
+            RecipeSpec {
+                name: String::from("hardened-tip-rivet"),
+                craft_time: 1.0,
+                result_count: 2,
+                ingredients: vec![Ingredient::of(plate, 1)],
+                display_name: String::from("Hardened tip rivets"),
+                extra: vec![kv("auto_recycle", Value::Bool(false))],
+                ..Default::default()
+            },
+        );
+        lib.technology(
+            "tip-finishing",
+            TechSpec {
+                icon: String::from("__fkrecipes-example__/graphics/technology/tip-finishing.png"),
+                icon_size: 128,
+                cost_of_tech: tips,
+                unlocks: vec![tip_rivets],
+                enabled_by: bonuses,
+                display_name: String::from("Finished tool tips"),
                 ..Default::default()
             },
         );

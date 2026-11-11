@@ -296,13 +296,33 @@ func (l *Lib) validate(w World, prefix string) error {
 		// is the tier and the three settings overwrite it field by field. Every
 		// other pairing is still two sources and still refused.
 		if namedCostSources(&t.spec) != 1 {
-			return errors.New(at + "the technology " + t.name + " must name exactly one of CostOf, Unit, CostBy or CostFrom")
+			return errors.New(at + "the technology " + t.name + " must name exactly one of CostOf, CostOfTech, Unit, CostBy or CostFrom")
 		}
 		// CostBy carries the prerequisite with the unit, so it is the thing
 		// that places the technology. A second placement would be a second
 		// opinion about the same edge.
 		if hasCostBy && (t.spec.After != "" || t.spec.Before != "" || t.spec.AfterTech.index != 0) {
 			return errors.New(at + "the technology " + t.name + " names CostBy with a placement; the prerequisite moves with the unit, so CostBy places the technology itself")
+		}
+		// CostOfTech places the technology by the same rule, so the same three
+		// fields are a second opinion about the same edge.
+		if src := t.spec.CostOfTech; src.index != 0 {
+			if t.spec.After != "" || t.spec.Before != "" || t.spec.AfterTech.index != 0 {
+				return errors.New(at + "the technology " + t.name + " names CostOfTech with a placement; the prerequisite moves with the unit, so CostOfTech places the technology itself")
+			}
+			if !l.validTech(src) {
+				return errors.New(at + "the technology " + t.name + " names a CostOfTech technology that this plan never declared")
+			}
+			// A COST IS COPIED ONCE IT IS SETTLED, and the walk settles costs
+			// in declaration order, so the source has to come first. A handle
+			// this plan issued always does, because it exists only after the
+			// technology it names; this is what keeps any other handle (one
+			// naming this technology itself, or one after it) from reading a
+			// resolution that has not been written yet, and it is also why no
+			// chain of copies can be a ring.
+			if src.index-1 >= i {
+				return errors.New(at + "the technology " + t.name + " names a CostOfTech technology declared at or after it; a cost is copied from a technology this plan declared before it")
+			}
 		}
 		if hasCostBy {
 			by := t.spec.CostBy
@@ -427,7 +447,7 @@ type resolvedTech struct {
 	// actually has, are facts about the game.
 	//
 	// hasUnit is true for every cost shape that RESOLVED one, which is now all
-	// four: CostOf copies its source's unit verbatim and then filters the
+	// five (CostOfTech copies its source's, below the four that compute one): CostOf copies its source's unit verbatim and then filters the
 	// science packs out of it, so the unit it settles on is a fact about this
 	// game rather than a value the emit layer can read back for itself. It is
 	// false only where the technology named no cost at all, and for a CostOf
@@ -915,7 +935,7 @@ func withDestruction(note string, destroysInputs bool) string {
 // description, in the voice fallbackNote established and for the same reason:
 // THE LOG IS NOT A DISCLOSURE.
 //
-// ELEVEN OF THEM, AND THIS IS THE WHOLE LIST. Nine are below, in the order this
+// TWELVE OF THEM, AND THIS IS THE WHOLE LIST. Ten are below, in the order this
 // file defines them; the last two are cycle.go's, beside the cycle LINES they
 // go with, because the cycle walk runs after resolution. (The Rust half keeps
 // that pair in data.rs, which is the one placement difference between the two
@@ -939,6 +959,8 @@ func withDestruction(note string, destroysInputs bool) string {
 //	                      form, and a declared cost sits behind it
 //	unreadableCopyNote    the same list with nothing declared behind it, so the
 //	                      unit is emitted with no packs at all
+//	copiedCostNote        a CostOfTech source carries a note of its own, and
+//	                      the technology copying its cost points at it
 //	clampedItemNote       two ladders landed on one item above 65535
 //	clampedFluidNote      two ladders landed on one fluid above 1e301
 //	cyclePrereqNote       a prerequisite this plan made would loop the tree
@@ -1129,6 +1151,28 @@ func unreadableCopyNote(source string) string {
 		" so it takes no science pack at all. The reason is in the log."
 }
 
+// copiedCostNote is what a CostOfTech technology carries when the technology it
+// takes its cost from carries a note of its own.
+//
+// IT POINTS RATHER THAN REPEATS, and repeating would be wrong in a way a
+// player could act on. The source's note can say the source has no
+// prerequisite (unpricedSourceNote), and this technology's prerequisite IS
+// the source; it can name a setting the player typed into (fallbackNote) that
+// is not this technology's to name. What is true of this technology whichever
+// sentence the source carries is that its cost is that one, and that the
+// source's own tooltip says what happened to it. It names no tree position and
+// no setting, and it is the same sentence however far down a chain of copies
+// the technology sits, because each link's own note is the one it points at.
+//
+// IT IS ENVIRONMENTAL OR A PLAYER'S FALLBACK DEPENDING ON THE SOURCE, and it
+// says neither, which is why it is not marked as a player's fallback in the
+// composer table: it names no field to go and fix, and the one it points at
+// does where there is one.
+func copiedCostNote(source string) string {
+	return "This research costs what " + source +
+		" costs, and the description of that research says what happened to its cost in this game."
+}
+
 // clampedItemNote and clampedFluidNote are one degradation with two ceilings,
 // and they are two sentences because "what one slot holds" is true of an item
 // stack and false of a fluid. The numbers are spelled here rather than
@@ -1265,6 +1309,40 @@ func (l *Lib) resolve(w World, prefix string) resolution {
 			} else {
 				res.logs = append(res.logs, "fkrecipes: the setting "+full+" was not readable, so its default applies")
 			}
+		}
+
+		// A COST THIS PLAN ALREADY SETTLED, copied rather than recomputed. The
+		// source was resolved earlier in this same walk (validate holds it to
+		// an earlier declaration), so its entry in res.techs is final: the
+		// unit after its ladder, its fallback, its pack filter and the
+		// player's settings beside it, and the level cap that rode along.
+		// NOTHING IS ASKED OF THE GAME HERE AND NO LINE IS WRITTEN, because
+		// every question about that cost was asked once already and the lines
+		// it earned are the source's own.
+		if src := t.spec.CostOfTech; src.index != 0 {
+			s := src.index - 1
+			from := res.techs[s]
+			// COPIED, NOT SHARED: two prototypes in one op stream holding one
+			// backing array is a consumer's assertion that edits one op and
+			// finds the other moved.
+			rt.unit, rt.hasUnit = copyValue(from.unit), from.hasUnit
+			level, hasLevel := techMaxLevel(w, l.techs[s], from)
+			rt.maxLevel, rt.hasMaxLevel = copyValue(level), hasLevel
+			// THE PREREQUISITE MOVES WITH THE UNIT, and the source is this
+			// plan's own prototype, so there is nothing to probe or drop.
+			rt.prereqs = []string{l.techs[s].emittedName(prefix)}
+			// THE SOURCE'S NOTE IS NOT REPEATED, it is POINTED AT. Every note
+			// resolution can leave on a technology is about its cost (one of
+			// them about its prerequisite too, which is the source's and not
+			// this technology's), so a copy of the sentence could say
+			// something false here; that this cost is the source's, and that
+			// the source's own tooltip says what happened to it, is true
+			// whichever note it was.
+			if res.techNotes[s] != "" {
+				res.noteOn(tgt, copiedCostNote(l.techs[s].emittedName(prefix)))
+			}
+			res.techs = append(res.techs, rt)
+			continue
 		}
 
 		if by := t.spec.CostBy; by != nil {
@@ -2095,7 +2173,10 @@ func packlessSourceLine(tech, source string) string {
 // techMaxLevel is the level cap a technology carries, if any. A hand-rolled
 // cost has none; a copied one carries the source's.
 func techMaxLevel(w World, t techDecl, rt resolvedTech) (Value, bool) {
-	if t.spec.CostBy != nil {
+	// A tier read its cap off the source it settled on, and a copy of this
+	// plan's own technology took the cap that technology settled on: both are
+	// answers resolution already holds.
+	if t.spec.CostBy != nil || t.spec.CostOfTech.index != 0 {
 		return rt.maxLevel, rt.hasMaxLevel
 	}
 	// A hand-rolled cost has no source technology to read a cap from, and a

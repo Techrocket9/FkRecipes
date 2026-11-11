@@ -1332,8 +1332,8 @@ const REFUSAL_CLASSES: &[RefusalClass] = &[
                 except: EXCEPT_ENGINE_REFUSES,
             },
         ],
-        n: 47,
-        why: "the three data.raw collisions, the two named-prototype probes and the six CostOf sentences are what it asks the game; the other thirty-six read the declaration",
+        n: 50,
+        why: "the three data.raw collisions, the two named-prototype probes and the six CostOf sentences are what it asks the game; the other thirty-nine read the declaration, three of them CostOfTech's, which names a technology this plan declares and so asks the game nothing",
     },
     RefusalClass {
         module: "data.rs",
@@ -1976,6 +1976,12 @@ const NOTE_COMPOSERS: &[NoteComposer] = &[
         what: "the same list with nothing declared behind it, so the unit is emitted with no packs at all",
     },
     NoteComposer {
+        name: "copied_cost_note",
+        bytes: 114,
+        player: false,
+        what: "the technology a cost_of_tech copies carries a note of its own, so the copy points at it rather than repeating it",
+    },
+    NoteComposer {
         name: "clamped_item_note",
         bytes: 128,
         player: false,
@@ -2021,6 +2027,7 @@ fn note_at_empty_slot(name: &str) -> Option<String> {
         "ingredientless_note" => ingredientless_note(),
         "unreadable_source_note" => unreadable_source_note(""),
         "unreadable_copy_note" => unreadable_copy_note(""),
+        "copied_cost_note" => copied_cost_note(""),
         "clamped_item_note" => clamped_item_note(""),
         "clamped_fluid_note" => clamped_fluid_note(""),
         "cycle_prereq_note" => cycle_prereq_note(""),

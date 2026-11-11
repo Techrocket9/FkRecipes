@@ -2234,7 +2234,7 @@ fn plan_data_refusals() {
                     },
                 );
             },
-            want: "fkrecipes: the technology steel-axes must name exactly one of CostOf, Unit, CostBy or CostFrom",
+            want: "fkrecipes: the technology steel-axes must name exactly one of CostOf, CostOfTech, Unit, CostBy or CostFrom",
         },
         Case {
             name: "both cost_of and unit",
@@ -2253,7 +2253,7 @@ fn plan_data_refusals() {
                     },
                 );
             },
-            want: "fkrecipes: the technology steel-axes must name exactly one of CostOf, Unit, CostBy or CostFrom",
+            want: "fkrecipes: the technology steel-axes must name exactly one of CostOf, CostOfTech, Unit, CostBy or CostFrom",
         },
         Case {
             name: "before without after",

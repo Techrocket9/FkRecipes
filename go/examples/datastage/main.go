@@ -260,7 +260,7 @@ func plan() *fkrecipes.Lib {
 	// also becomes the thing it hangs off, so cost and tree position never
 	// disagree. The three settings beside it overwrite the chosen tier's
 	// numbers one field at a time, and the tier still places the technology.
-	lib.Technology("hardened-tips", fkrecipes.TechSpec{
+	tips := lib.Technology("hardened-tips", fkrecipes.TechSpec{
 		Icon:     "__fkrecipes-example__/graphics/technology/hardened-tips.png",
 		IconSize: 128,
 		CostBy: &fkrecipes.CostChoices{
@@ -393,6 +393,30 @@ func plan() *fkrecipes.Lib {
 		},
 		Unlocks:     []fkrecipes.RecipeRef{bracket, tie},
 		DisplayName: "Scaffold raising",
+	})
+
+	// A SECOND RESEARCH AFTER THE FIRST, AT EXACTLY ITS PRICE. CostOf asks the
+	// game, which does not have this plan's own technologies, so CostOfTech
+	// names one by handle and copies what it SETTLED ON: the chosen tier, the
+	// player's numbers over it, a fallback or an emptied unit alike, with the
+	// level cap that rode along. The source becomes the prerequisite, so no
+	// placement field goes beside it. Declared last of both kinds so nothing
+	// above moves.
+	tipRivets := lib.Recipe(rivet, fkrecipes.RecipeSpec{
+		Name:        "hardened-tip-rivet",
+		CraftTime:   1,
+		ResultCount: 2,
+		Ingredients: []fkrecipes.Ingredient{fkrecipes.IngredientOf(plate, 1)},
+		DisplayName: "Hardened tip rivets",
+		Extra:       []fkrecipes.KV{fkrecipes.Pair("auto_recycle", fkrecipes.Bool(false))},
+	})
+	lib.Technology("tip-finishing", fkrecipes.TechSpec{
+		Icon:        "__fkrecipes-example__/graphics/technology/tip-finishing.png",
+		IconSize:    128,
+		CostOfTech:  tips,
+		Unlocks:     []fkrecipes.RecipeRef{tipRivets},
+		EnabledBy:   bonuses,
+		DisplayName: "Finished tool tips",
 	})
 
 	// TWO DESCRIPTIONS THE PLAN WRITES rather than the locale file. A .cfg

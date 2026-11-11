@@ -128,8 +128,8 @@ fn no_composition_reaches_the_element_ceiling() {
         }
     }
     assert_eq!(
-        described, 32,
-        "the fixture emitted {} localised_description fields, not the 32 it declares; \
+        described, 36,
+        "the fixture emitted {} localised_description fields, not the 36 it declares; \
          the walk below would prove nothing about the ones it lost",
         described
     );
@@ -654,6 +654,30 @@ fn worst_case_plan() -> (Lib, FixtureWorld) {
                         Pack::named(MAX_ITEM_AMOUNT, &absent_pack, &[&pack]),
                     ],
                 }),
+                ..Default::default()
+            },
+        );
+    }
+
+    // THE COPIED-COST NOTE: a `cost_of_tech` whose source went packless, so the
+    // source carries a note and the copy points at it by its full-length name.
+    for (i, describe) in [false, true].into_iter().enumerate() {
+        let src = lib.technology(
+            &declared_name(&format!("copied-source-tech-{}", i)),
+            TechSpec {
+                unit: Some(UnitSpec {
+                    count: 10,
+                    seconds: 15.0,
+                    packs: alloc::vec![Pack::named(1, &absent_pack, &[])],
+                }),
+                ..Default::default()
+            },
+        );
+        lib.technology(
+            &declared_name(&format!("copied-cost-tech-{}", i)),
+            TechSpec {
+                description: described_prose(describe, &fixture_prose(400)),
+                cost_of_tech: src,
                 ..Default::default()
             },
         );

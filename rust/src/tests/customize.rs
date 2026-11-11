@@ -1464,7 +1464,7 @@ fn customizer_refusals() {
                     },
                 );
             },
-            want: "fkrecipes: the technology hardened-tips must name exactly one of CostOf, Unit, CostBy or CostFrom",
+            want: "fkrecipes: the technology hardened-tips must name exactly one of CostOf, CostOfTech, Unit, CostBy or CostFrom",
         },
         Case {
             // THE NUMBER RULE STEPS PAST WHAT THE OTHER SENTENCES OWN, and
@@ -1507,7 +1507,7 @@ fn customizer_refusals() {
                     },
                 );
             },
-            want: "fkrecipes: the technology hardened-tips must name exactly one of CostOf, Unit, CostBy or CostFrom",
+            want: "fkrecipes: the technology hardened-tips must name exactly one of CostOf, CostOfTech, Unit, CostBy or CostFrom",
         },
         Case {
             // The recipe twin: a crafting time named twice, once by hand and

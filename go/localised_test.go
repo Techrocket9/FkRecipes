@@ -106,8 +106,8 @@ func TestNoCompositionReachesTheElementCeiling(t *testing.T) {
 			described += localisedDescriptions(op.Proto)
 		}
 	}
-	if described != 32 {
-		t.Fatalf("the fixture emitted %d localised_description fields, not the 32 it declares;"+
+	if described != 36 {
+		t.Fatalf("the fixture emitted %d localised_description fields, not the 36 it declares;"+
 			" the walk below would prove nothing about the ones it lost", described)
 	}
 
@@ -460,6 +460,18 @@ func worstCasePlan() (*Lib, *fixtureWorld) {
 				{Name: pack, Amount: maxItemAmount},
 				{Name: absentPack, Amount: maxItemAmount, Fallbacks: []string{pack}},
 			}},
+		})
+	}
+
+	// THE COPIED-COST NOTE: a CostOfTech whose source went packless, so the
+	// source carries a note and the copy points at it by its full-length name.
+	for i, describe := range []bool{false, true} {
+		src := lib.Technology(declaredName("copied-source-tech-"+strconv.Itoa(i)), TechSpec{
+			Unit: &UnitSpec{Count: 10, Seconds: 15, Packs: []Pack{{Name: absentPack, Amount: 1}}},
+		})
+		lib.Technology(declaredName("copied-cost-tech-"+strconv.Itoa(i)), TechSpec{
+			Description: describedProse(describe, fixtureProse(400)),
+			CostOfTech:  src,
 		})
 	}
 

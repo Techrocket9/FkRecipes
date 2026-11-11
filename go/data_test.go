@@ -1117,7 +1117,7 @@ func TestPlanDataRefusals(t *testing.T) {
 			build: func(l *Lib) {
 				l.Technology("steel-axes", TechSpec{After: "steel-processing"})
 			},
-			want: "fkrecipes: the technology steel-axes must name exactly one of CostOf, Unit, CostBy or CostFrom",
+			want: "fkrecipes: the technology steel-axes must name exactly one of CostOf, CostOfTech, Unit, CostBy or CostFrom",
 		},
 		{
 			name: "both CostOf and Unit",
@@ -1127,7 +1127,7 @@ func TestPlanDataRefusals(t *testing.T) {
 					Unit:   &UnitSpec{Count: 50, Seconds: 15, Packs: []Pack{{Name: "automation-science-pack", Amount: 1}}},
 				})
 			},
-			want: "fkrecipes: the technology steel-axes must name exactly one of CostOf, Unit, CostBy or CostFrom",
+			want: "fkrecipes: the technology steel-axes must name exactly one of CostOf, CostOfTech, Unit, CostBy or CostFrom",
 		},
 		{
 			name: "Before without After",

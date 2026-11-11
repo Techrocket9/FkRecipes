@@ -701,7 +701,7 @@ pub struct TechSpec {
     /// `cost_of` copies a named technology's whole unit verbatim,
     /// count_formula and all.
     ///
-    /// `cost_of`, `unit` and the `cost_by`/`cost_from` pair are EXCLUSIVE, and
+    /// `cost_of`, `cost_of_tech`, `unit` and the `cost_by`/`cost_from` pair are EXCLUSIVE, and
     /// `cost_by` with `cost_from` is the one combination: the dropdown is the
     /// tier and the three settings overwrite it field by field.
     pub cost_of: String,
@@ -714,6 +714,28 @@ pub struct TechSpec {
     /// beside a `cost_by` the tier's own source technology is the
     /// prerequisite, as it is for every other `cost_by`.
     pub cost_from: Option<CustomCost>,
+    /// Copies the cost of a technology THIS PLAN declares, which `cost_of`
+    /// cannot: `cost_of` asks the game, and the game does not have this plan's
+    /// own technologies yet. It is the fourth exclusive cost source.
+    ///
+    /// WHAT IS COPIED IS WHAT THE SOURCE ENDED UP WITH, not what it declared:
+    /// the unit and the level cap the source settled on after its own ladder,
+    /// its fallback, its pack filter and the player's settings beside it, so a
+    /// second research priced this way costs exactly what the first one costs
+    /// under every setting and every mod set, packless and fallen back
+    /// included. Nothing is asked of the game a second time, so no log line is
+    /// written for a cost this technology did not compute.
+    ///
+    /// THE PREREQUISITE MOVES WITH THE UNIT, the rule `cost_by` follows: the
+    /// source becomes this technology's sole prerequisite, so `cost_of_tech`
+    /// does not combine with `after`, `after_tech` or `before`. A source whose
+    /// own description carries a note about its cost hands this technology
+    /// one sentence pointing at it, and nothing about tree position.
+    ///
+    /// The handle is one this plan issued, so it always names a technology
+    /// declared earlier; a chain of copies resolves in declaration order. A
+    /// defaulted handle is no source.
+    pub cost_of_tech: TechRef,
 
     /// Tree placement, and exactly one anchor. `after` names a technology the
     /// GAME has; `after_tech` names one THIS PLAN declares, which is how a

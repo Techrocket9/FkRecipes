@@ -390,6 +390,16 @@ The reverse direction is safe by comparison: an `int-setting` redeclared as a `d
 
 ## Upgrading a mod that has already adopted the library
 
+### Taking v0.1.3
+
+v0.1.3 adds one cost source, `CostOfTech` (`cost_of_tech` in Rust), and moves nothing a plan that does not use it emits: no prototype, no setting, no log line and no composed sentence changes for a declaration you already have.
+
+- **`CostOfTech` prices a technology at what another technology in YOUR plan ended up costing.** It takes the `TechRef` the other declaration returned. Before this, a second research meant to sit after your first one at the same price had no way to say so: `CostOf` with your own technology's name is refused with `CostOf(<name>): no technology of that name exists`, because `CostOf` asks the game and your plan's technologies are not in it yet; naming the same `CostBy` dropdown and `CostFrom` settings from a second technology is refused because one dropdown composes one description; and a placeholder `Unit` beside `AfterTech` probes its own packs, so a game without them logs an `ERROR:` line and a free-research note for a cost the copy never needed. If you worked around it by extending the second technology after `Emit` and copying the first one's emitted unit, `CostOfTech` replaces that: declare the second technology with `CostOfTech: first` and delete the extension. See [Cost](usage.md#cost) for what it copies, where it places the technology and what its tooltip says.
+- **The exactly-one-cost refusal names five sources now.** It reads `the technology <name> must name exactly one of CostOf, CostOfTech, Unit, CostBy or CostFrom`. A suite that pins the old sentence moves.
+- **In Rust, `TechSpec` has a new public field.** A struct literal with no `..Default::default()` stops compiling until it names `cost_of_tech`; in Go the zero value is no source and nothing moves.
+
+Your `World`, your fixtures and your locale file are untouched. A technology declared with `CostOfTech` is held to your locale file exactly as any other technology is; its prerequisite is your own technology, so it adds no game key to `CheckLocaleAdvisories`.
+
 ### Taking v0.1.2
 
 v0.1.2 rewrites the text this library composes onto its own settings and adds three optional fields to the surface. No prototype this library builds out of your declaration moves, and nothing you already declare behaves differently: what moves is what a player reads on the Mod Settings screen, which was about 1050 characters per text field and is now about 400 to 550, plus three things you can now say that you could not.
