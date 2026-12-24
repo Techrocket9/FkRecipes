@@ -204,9 +204,9 @@ go/                     the Go half: module github.com/Techrocket9/fkrecipes/go,
 rust/                   the Rust half: crate fkrecipes, workspace root. fkdata arrives as a git
                         dependency on https://github.com/Techrocket9/fklua, wasm-gated so the host
                         cargo test needs no wasm target; the [patch] one-source note is in Cargo.toml.
-                        Cargo.lock pins that repository at cc50c87 (moved only by
+                        Cargo.lock pins that repository at 7c0a32c (moved only by
                         `cargo update -p fkdata -p fk`, never by a replace or a patch), the same
-                        head the harness builds fklua from as of 2026-11-05. The Go require stays
+                        head the harness builds fklua from as of 2026-12-24. The Go require stays
                         on the newest TAG, v0.2.0, because a Go module follows tags and FkLua
                         has cut none since; guest/go/fkdata has moved only in doc comments past
                         it. The pin and the
@@ -276,13 +276,14 @@ testdata/ingame/        the engine gate's per-engine golden (two tagged rows, de
                         flipped row installs) and flipped.golden.dat (the bytes
                         `fklua modsettings write` must produce for it, cmp'd on every run before
                         the engine is touched, so a codec change upstream fails here loudly and by
-                        name; the same --update re-records it and the hash rows). SIX ROWS NOW,
-                        three engines: 2.0.77 recorded on the last day that binary was on this
-                        machine, 2.1.17 recorded when Steam first moved to 2.1, and 2.1.24
-                        recorded 2026-11-05, the engine this machine runs today. The 2.0.77 and
-                        2.1.17 rows CANNOT BE RE-RUN here and stand as recorded (both engines' data
-                        hashes stale and marked so, 2.0.77's since the v0.1.3 example guest gained
-                        a CostOfTech research). All six share one settings hash, because a
+                        name; the same --update re-records it and the hash rows). EIGHT ROWS NOW,
+                        four engines: 2.0.77 recorded on the last day that binary was on this
+                        machine, 2.1.17 recorded when Steam first moved to 2.1, 2.1.24 recorded
+                        2026-11-05, and 2.1.28 recorded 2026-12-24, the engine this machine runs
+                        today. The other six rows CANNOT BE RE-RUN here and stand as recorded (the
+                        2.0.77 and 2.1.17 data hashes stale and marked so, 2.0.77's since the
+                        v0.1.3 example guest gained a CostOfTech research; the 2.1.24 pair current
+                        when that binary left). All eight share one settings hash, because a
                         setting prototype is this library's own and no engine moved one; the
                         2.1.24 capture reproduced the hash the 2.1.17 rows had DERIVED
 testdata/ingame/demote/ the demote arm's Lua-only fixture mod: info.json, data.lua (which moves

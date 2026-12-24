@@ -83,10 +83,11 @@
 # binary is on this machine to re-record them. They are marked rather than
 # edited, for the reason the 2.1.17 rows are.
 #
-# The 2.1.24 rows below are captured and current and carry no marker.
+# The 2.1.24 and 2.1.28 rows below are captured and current and carry no
+# marker. The 2.1.24 binary left this machine with the 2.1.28 one arriving.
 #
 # AND --update WRITES THE ENGINE IT RAN ON LAST, so the 2.0.77 rows sit under
-# the 2.1.17 ones and the 2.1.24 rows, recorded last, sit at the bottom. The
+# the 2.1.17 ones and the 2.1.28 rows, recorded last, sit at the bottom. The
 # order carries no meaning: the gate looks its own engine up by the first field.
 #
 # Capture both rows with: scripts/run-ingame.sh --update
@@ -102,3 +103,5 @@ stale 2.0.77 flipped recorded before the CostOfTech round added a recipe and a t
 2.0.77 flipped 2d17c1f56a46b3f53ccf9bbc51dd160415635dcf27b5819fa5a9fc50bafc8086 d499e5e540e118850b0d61b49df8edb7d45d2df79768ba5af3a421e5af0c9cfd base@2.0.77 core@0.0.0 elevated-rails@2.0.77 fkrecipes-example@0.1.0 quality@2.0.77 space-age@2.0.77
 2.1.24 default c83e995ac897e74f07571c8193db041b49ac69d8085c79ad63edd7c8cf7e90b3 d499e5e540e118850b0d61b49df8edb7d45d2df79768ba5af3a421e5af0c9cfd base@2.1.24 core@0.0.0 elevated-rails@2.1.24 fkrecipes-example@0.1.0 quality@2.1.24 recycler@2.1.24 space-age@2.1.24
 2.1.24 flipped 765cf9c5251623994d5a182908fe07f8be9df73b23ce70fcecf149ec63105770 d499e5e540e118850b0d61b49df8edb7d45d2df79768ba5af3a421e5af0c9cfd base@2.1.24 core@0.0.0 elevated-rails@2.1.24 fkrecipes-example@0.1.0 quality@2.1.24 recycler@2.1.24 space-age@2.1.24
+2.1.28 default c1abf93d334feea3c3f7d9f64d935d6ab82d03854ffa4979c9e0c17738a91730 d499e5e540e118850b0d61b49df8edb7d45d2df79768ba5af3a421e5af0c9cfd base@2.1.28 core@0.0.0 elevated-rails@2.1.28 fkrecipes-example@0.1.0 quality@2.1.28 recycler@2.1.28 space-age@2.1.28
+2.1.28 flipped 9b0fbe70d09ec344f28cef5f8415279dc5244767d03cf3ef3c7056ff05acbfef d499e5e540e118850b0d61b49df8edb7d45d2df79768ba5af3a421e5af0c9cfd base@2.1.28 core@0.0.0 elevated-rails@2.1.28 fkrecipes-example@0.1.0 quality@2.1.28 recycler@2.1.28 space-age@2.1.28

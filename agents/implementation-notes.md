@@ -2856,3 +2856,18 @@ One review over both halves (an Opus subagent given the diff, CLAUDE.md and this
 ### Gates
 
 `gofmt -l .` prints nothing; `go vet ./...`, `go test ./...`, `go test -race ./...` and the `notext` `go vet .` exit 0; `cargo fmt --check`, `cargo test` (274 lib tests and 2 integration), `RUSTFLAGS=-Dwarnings cargo clippy --workspace --all-targets` and the wasm workspace build exit 0; `GOTOOLCHAIN=go1.26.6 scripts/run-mirror.sh` prints `run-mirror: OK` after `--update`; `GOTOOLCHAIN=go1.26.6 scripts/run-ingame.sh` prints `run-ingame: OK` on 2.1.24 (`--version`: 2.1.24 build 87808) after `--update` recorded the two rows, with the demote arm skipped as it is on every 2.1 engine, and both gates print OK again WITHOUT `--update` from the committed goldens and the new stale markers. That engine run took 79.51 s wall by `time -p`, against CLAUDE.md's 46: it ran beside a concurrent review's `cargo test`, so it is not a clean figure and CLAUDE.md's is left as it was.
+
+## FkLua 7c0a32c and the 2.1.28 rows (2026-12-24)
+
+**THE PIN.** `cd rust && cargo update -p fkdata -p fk` moved Cargo.lock's `fk` and `fkdata` from `cc50c87` to `7c0a32c`, the head of FkLua's `master` on GitHub and the head the `FKLUA_CHECKOUT` sibling holds. `git diff cc50c87 7c0a32c -- guest/go/fk guest/go/fkdata guest/rust/fk guest/rust/fkdata` prints nothing: FkLua moved its default API pin to 2.1.28 and regenerated `fkapi`, which this library does not import. The Go require stays `guest/go v0.2.0`, still the newest tag.
+
+**THE ENGINE MOVED TO 2.1.28 (build 88205), AND THE ROWS WERE CHECKED AGAINST 2.1.24's BEFORE THEY WERE RECORDED.** `scripts/run-ingame.sh` failed only on the missing 2.1.28 rows. FkLua's own data-stage gate kept a raw 2.1.24 dump, so what the engine changed in its own prototypes is a field diff of two FkLua dumps: 218 leaves, all vanilla's (assembler pipe pictures, one tree, two shotgun shells, editor icons, ghost `order` strings, a new `depleted-mining-drill-proxy` ghost). With exactly those leaves put back, both normalised 2.1.28 data dumps hash to the recorded 2.1.24 rows, `c83e995a...` and `765cf9c5...`. So nothing this library emits moved. The settings hash is the shared `d499e5e5`. Then `--update` recorded:
+
+```
+2.1.28 default c1abf93d334feea3c3f7d9f64d935d6ab82d03854ffa4979c9e0c17738a91730 d499e5e5...
+2.1.28 flipped 9b0fbe70d09ec344f28cef5f8415279dc5244767d03cf3ef3c7056ff05acbfef d499e5e5...
+```
+
+### Gates
+
+`gofmt -l .` prints nothing; `go vet ./...`, `go test ./...`, `go test -race ./...` and the `notext` `go vet .` exit 0; `cargo fmt --check`, `cargo test` (274 lib tests and 2 integration), `RUSTFLAGS=-Dwarnings cargo clippy --workspace --all-targets` and the wasm workspace build exit 0; under go1.26.6 `scripts/run-mirror.sh` prints `run-mirror: OK` with the jump rows unchanged (Go 616,501 bytes, Rust 396,782), and `scripts/run-ingame.sh` prints `run-ingame: OK` on 2.1.28 from the recorded rows, without `--update`.
