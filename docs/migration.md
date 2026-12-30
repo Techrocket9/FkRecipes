@@ -390,11 +390,11 @@ The reverse direction is safe by comparison: an `int-setting` redeclared as a `d
 
 ## Upgrading a mod that has already adopted the library
 
-### Taking translations, after v0.1.3
+### Taking v0.1.4
 
-Every sentence the library writes for a player can now be translated from your mod's locale files; [Translating what the library says](usage.md#translating-what-the-library-says) is how. A mod that adds no entry looks the same to its players as it did, word for word, and nothing the library decides changes: no name, no recipe, no cost, no order string and no log line. What moves is the shape of the descriptions it composes, so a suite of yours that compares one whole will see it.
+v0.1.4 makes every sentence the library writes for a player translatable from your mod's locale files; [Translating what the library says](usage.md#translating-what-the-library-says) is how. A mod that adds no entry looks the same to its players as it did, word for word, and nothing the library decides changes: no name, no recipe, no cost, no order string and no log line. What moves is the shape of the descriptions it composes, so a suite of yours that compares one whole will see it.
 
-- **Each composed sentence is a choice where it was a string.** What used to be `"\nThe English."` is `{"?", {"", "\n", {"<your mod>-fkrecipes.<key>", ...}}, "\nThe English."}`, and the string is there unchanged as the last alternative. A test that looks for the English somewhere inside a description keeps passing. One that compares the whole value, or counts its parameters or its depth, moves: re-record it, or have it read the last element of a table that opens with `?`.
+- **Each composed sentence is a choice where it was a string.** What used to be `"\nThe English."` is `{"?", {"", "\n", {"<your mod>-fkrecipes.<key>", ...}}, "\nThe English."}`, and the string is there unchanged as the last alternative. A test that searches every string of a description, at any depth, still finds the English. One that compares the whole value, counts its parameters or its depth, or reads only its outermost strings, moves. So does a helper that renders a table opening with `?` by its first element, which is the translation: have it read the last one, which is what a player without a translation sees.
 - **A cost option's line is one element.** It was `{"", "\n", <label>, ": cost of ", <technology>}`; that table is the last alternative of a choice now, and the label and the technology's name are also handed to the translated sentence as its two values.
 - **On a sentence cut into several elements**, which is what a long note on a recipe or a technology is, the pieces are together in one group inside the choice rather than beside your own `Description` in the outer one. They are cut at the same places.
 - **A settings hash moves on every engine you keep a row for.** Every plan with a text setting, a research number or an ingredient or cost dropdown composes at least one of these.

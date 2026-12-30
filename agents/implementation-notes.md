@@ -2872,7 +2872,7 @@ One review over both halves (an Opus subagent given the diff, CLAUDE.md and this
 
 `gofmt -l .` prints nothing; `go vet ./...`, `go test ./...`, `go test -race ./...` and the `notext` `go vet .` exit 0; `cargo fmt --check`, `cargo test` (274 lib tests and 2 integration), `RUSTFLAGS=-Dwarnings cargo clippy --workspace --all-targets` and the wasm workspace build exit 0; under go1.26.6 `scripts/run-mirror.sh` prints `run-mirror: OK` with the jump rows unchanged (Go 616,501 bytes, Rust 396,782), and `scripts/run-ingame.sh` prints `run-ingame: OK` on 2.1.28 from the recorded rows, without `--update`.
 
-## Translations (2026-12-29)
+## Translations (v0.1.4, 2026-12-29)
 
 **WHAT WAS ASKED FOR.** A consumer wants its players to read what this library writes in their own language. Until this round every such sentence was an English literal, on purpose, and that decision was recorded in four places. [`customizer-design.md`](customizer-design.md), "Every sentence a player reads has a locale key", is the design: the shape, the section, what overturned the rule, and the engine facts with what each one decided. This section is what was built, what it cost and what checked it.
 
@@ -2924,6 +2924,10 @@ Two, one per half, each given a frozen copy and told to report and not to edit. 
 - **FIXED, test holes.** The technology half of the template had no test in either language; no test asked whether a composed line is in the table at all without reading the table.
 - **ACCEPTED.** The 284 presets above. The template over-asks: a plan with no setting is still asked for the sentence about a stored value. Working that out would be a second copy of the resolver, and an entry nobody sees costs a line.
 - **OPEN, unmeasured.** Whether an entry holding nothing but an invisible character counts as blank to a player. The checker does not say.
+
+### The two consumers, built against it before the tag
+
+Copies of BetterBeltBalancer (1bc38fb) and WormholeBelts (eaafef9d) pointed at this tree, beside untouched copies: both data guests compile for wasm and no call needed a change. BetterBeltBalancer's `go test ./tune` goes from green to eight failures and WormholeBelts' `cargo test -p wb-plan` from 23 passed to 21, and all ten that failed read the SHAPE of a description (the whole value, its outermost strings, or a `?` table by its first element) and still hold the same English. That is what `docs/migration.md` tells a consumer to expect, and two of the ten corrected how it said so.
 
 ### Gates
 
