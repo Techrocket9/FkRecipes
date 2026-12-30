@@ -609,7 +609,7 @@ func TestTheChunkerSplitsOnSpacesWithinTheBudget(t *testing.T) {
 		},
 		{
 			what: "the note a recipe's ingredient text falls back with",
-			in:   fallbackNote("steelworks-rivet-ingredients", true),
+			in:   fallbackNote("steelworks-rivet-ingredients", true).text(""),
 			want: []string{
 				"The stored value of steelworks-rivet-ingredients could not be used," +
 					" so the game loaded as though that setting had been left alone. The reason is in the log." +
@@ -749,7 +749,10 @@ func TestANoteWithNoDescriptionComposesThePrototypesOwnKey(t *testing.T) {
 	lib, w := noteFixture()
 	protos := describedProtos(t, lib, w)
 
-	for _, c := range []struct{ proto, kind, note string }{
+	for _, c := range []struct {
+		proto, kind string
+		note        said
+	}{
 		{
 			proto: "steelworks-bare-forging",
 			kind:  "recipe",
@@ -761,7 +764,7 @@ func TestANoteWithNoDescriptionComposesThePrototypesOwnKey(t *testing.T) {
 			note:  packlessNote(),
 		},
 	} {
-		want := `["", ` + descriptionRefRendered(c.kind, c.proto) + `, ` + chunkedParams(c.note) + `]`
+		want := `["", ` + descriptionRefRendered(c.kind, c.proto) + `, ` + noteOf("", c.note) + `]`
 		if got := descriptionOf(t, protos, c.proto); got != want {
 			t.Errorf("%s:\n got: %s\nwant: %s", c.proto, got, want)
 		}
@@ -775,7 +778,10 @@ func TestADeclaredDescriptionBesideANoteComposesNoKey(t *testing.T) {
 	lib, w := noteFixture()
 	protos := describedProtos(t, lib, w)
 
-	for _, c := range []struct{ proto, description, note string }{
+	for _, c := range []struct {
+		proto, description string
+		note               said
+	}{
 		{
 			proto:       "steelworks-described-forging",
 			description: "Forged from plate.",
@@ -787,7 +793,7 @@ func TestADeclaredDescriptionBesideANoteComposesNoKey(t *testing.T) {
 			note:        packlessNote(),
 		},
 	} {
-		want := `["", "` + c.description + `", ` + chunkedParams("\n"+c.note) + `]`
+		want := `["", "` + c.description + `", ` + noteOf("\n", c.note) + `]`
 		got := descriptionOf(t, protos, c.proto)
 		if got != want {
 			t.Errorf("%s:\n got: %s\nwant: %s", c.proto, got, want)

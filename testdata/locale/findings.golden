@@ -4,3 +4,9 @@ the dropdown setting steelworks-scaffold-tier has no [string-mod-setting] entry 
 the [mod-setting-name] entry fkrecipes-example-scrap-recovery matches no setting this plan declares
 the [mod-setting-description] entry fkrecipes-example-hardened-tools is never shown; the plan describes that setting inline and the engine shows the plan's description instead
 the [string-mod-setting] entry fkrecipes-example-quench-medium-brine matches no dropdown value this plan declares
+the [fkrecipes-example-fkrecipes] entry number-rnage matches no sentence of this version of fkrecipes
+the [fkrecipes-example-fkrecipes] entry note-packless is blank, so a player reads nothing there; leave the entry out to show the English
+the [fkrecipes-example-fkrecipes] entry note-amount-capped-research leaves out __2__, so a player is not told the number it was capped at
+the [fkrecipes-example-fkrecipes] entry preset-cost writes __3__, which this sentence has no value for, so the game shows it as it is written
+the [fkrecipes-example-fkrecipes] entry text-switch-own-list does not say default; that is what a player types into the setting, so it is the same in every language
+the locale section [fkrecipes] is not where fkrecipes reads this mod's translations; that is [fkrecipes-example-fkrecipes]

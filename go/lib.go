@@ -81,7 +81,7 @@ type Lib struct {
 	// customCost is resolveCustomCost held the same way, and packsSetting
 	// alone installs it: a CustomCost names a PacksSettingRef, so a plan that
 	// never called that constructor can never reach a custom cost.
-	customCost func(l *Lib, w, text World, res *resolution, prefix string, t techDecl, c *CustomCost, tier costTier, tgt noteTarget) (Value, bool)
+	customCost func(l *Lib, w, text World, res *resolution, prefix string, t techDecl, c *CustomCost, tier *costTier, tgt noteTarget) (Value, bool)
 
 	// orderPrefix is the order string OrderAfter last named, and it is the
 	// one every GENERATED setting declared from here on extends. It is
@@ -228,7 +228,10 @@ func (r PacksSettingRef) settingRef() (uint64, int)       { return r.lib, r.inde
 // this library cannot wrap a key it did not compose, and a bare key in a
 // setting's composition costs the row its whole tooltip (measured on 2.0.77).
 // The NAME entry stays a locale key, because a name is one line and nothing is
-// composed onto it, so [mod-setting-name] is required exactly as before.
+// composed onto it, so [mod-setting-name] is required exactly as before. A text
+// written here is therefore the same in every language: a mod that is
+// translated keeps its [mod-setting-description] entry wherever one sentence
+// serves every mod set.
 //
 // IT REFUSES AT VALIDATION RATHER THAN HERE, on OrderAfter's shape: a
 // declaration method has no error to return. An empty description, a setting
@@ -762,7 +765,8 @@ type CostChoice struct {
 	// 2.0.77). Where a choice carries one, the technology-name key is not
 	// composed for it, so CheckLocaleAdvisories has nothing to say about that
 	// choice; the override is also the one way an author can take that
-	// advisory away.
+	// advisory away. It is the same in every language for the same reason,
+	// where the line it replaces can be translated: see LocaleTemplate.
 	//
 	// IngredientChoice GETS NO TWIN, deliberately. An ingredient preset's
 	// second line is the list in internal names, and it is the one line in the

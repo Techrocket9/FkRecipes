@@ -1,9 +1,10 @@
 use alloc::format;
-use alloc::string::String;
+use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 use crate::ingredient_list::{IngredientList, ListEntry, ListKind, ListText, DEFAULT, MAX_TEXT};
 use crate::op::Op;
+use crate::phrase::{say, Phrase, Said};
 use crate::plan::{
     Amount, CostChoice, Ingredient, IngredientChoice, Lib, Pack, SettingDecl, SettingKind, TechSpec,
 };
@@ -100,6 +101,7 @@ impl Lib {
                 pairs.push(kv(
                     "localised_description",
                     number_description(
+                        &prefix,
                         self.setting_description_head(i, &full),
                         &self.research_range_line(i, s, numbers[i].dropdown),
                     ),
@@ -126,6 +128,7 @@ impl Lib {
                     // is the list that applies. See `text_carries_ladder_line`
                     // and `text_ladder_line`.
                     text_description(
+                        &prefix,
                         self.setting_description_head(i, &full),
                         &self.rendered_default(&prefix, s),
                         &self.text_switch_line(i),
@@ -1002,8 +1005,8 @@ impl Lib {
             && self.valid_packs_setting(cc.packs)
     }
 
-    /// The word that says where the setting at `other` sits on the settings
-    /// screen relative to the one at `self_index`: above or below.
+    /// Whether the setting at `other` sits above the one at `self_index` on the
+    /// settings screen, which is what a composed sentence about the pair says.
     ///
     /// IT COMPARES THE EMITTED ORDER STRINGS, the same ones `plan_settings`
     /// writes into the prototypes, because that is what the engine sorts by. A
@@ -1011,12 +1014,13 @@ impl Lib {
     /// a guess about a declaration order the consumer is free to choose, and
     /// `order_after` and the Legacy constructors both let them choose one where
     /// the guess is wrong.
-    pub(crate) fn relative_order(&self, self_index: usize, other: usize) -> &'static str {
-        if self.emitted_order(other) < self.emitted_order(self_index) {
-            "above"
-        } else {
-            "below"
-        }
+    ///
+    /// IT ANSWERS A FACT AND NOT A WORD. It used to return "above" or "below"
+    /// for three sentences to splice in, and no other language can be translated
+    /// that way: the word inflects, or moves, or takes the sentence with it. So
+    /// each of the three is a pair of whole sentences and this picks one.
+    pub(crate) fn sits_above(&self, self_index: usize, other: usize) -> bool {
+        self.emitted_order(other) < self.emitted_order(self_index)
     }
 
     /// The sentence on a TEXT setting that says what decides while it holds the
@@ -1028,17 +1032,13 @@ impl Lib {
     /// customised", one of them a word and the other a zero, and a player who
     /// meets the two on one screen meets one sentence shape rather than two.
     /// The verb differs with what is on the other side, a dropdown that DECIDES
-    /// against a list that APPLIES, and that is the whole of what the two arms
-    /// differ by.
-    pub(crate) fn text_switch_line(&self, i: usize) -> String {
+    /// against a list that APPLIES, and that is the whole of what the arms differ
+    /// by.
+    pub(crate) fn text_switch_line(&self, i: usize) -> Said {
         match self.text_switch_dropdown(i) {
-            Some(d) => format!(
-                "\nLeave this as default and the option chosen {} decides; anything else applies instead.",
-                self.relative_order(i, d)
-            ),
-            None => String::from(
-                "\nLeave this as default and this mod's own list applies; anything else applies instead.",
-            ),
+            None => say(TEXT_SWITCH_OWN_LIST, &[]),
+            Some(d) if self.sits_above(i, d) => say(TEXT_SWITCH_ABOVE, &[]),
+            Some(_) => say(TEXT_SWITCH_BELOW, &[]),
         }
     }
 
@@ -1195,20 +1195,13 @@ impl Lib {
     /// "supplies the number", which is the verb the informational log line
     /// already uses for the same relationship. Without a dropdown there is no
     /// sentinel and the sentence is the range alone.
-    fn research_range_line(&self, i: usize, s: &SettingDecl, dropdown: Option<usize>) -> String {
+    fn research_range_line(&self, i: usize, s: &SettingDecl, dropdown: Option<usize>) -> Said {
         let amount = self.installed_language().format_amount;
         let max = amount(s.spec.max.unwrap_or(0.0));
         match dropdown {
-            Some(d) => format!(
-                "\nLeave this at 0 and the option chosen {} supplies the number; otherwise a whole number up to {}.",
-                self.relative_order(i, d),
-                max
-            ),
-            None => format!(
-                "\nA whole number from {} to {}.",
-                amount(s.spec.min.unwrap_or(0.0)),
-                max
-            ),
+            None => say(NUMBER_RANGE, &[&amount(s.spec.min.unwrap_or(0.0)), &max]),
+            Some(d) if self.sits_above(i, d) => say(NUMBER_SWITCH_ABOVE, &[&max]),
+            Some(_) => say(NUMBER_SWITCH_BELOW, &[&max]),
         }
     }
 
@@ -1240,37 +1233,30 @@ impl Lib {
             // entry offers or is left out. See [`DROPDOWN_LADDER_LINE`].
             //
             // IT IS A CONSTANT AND IT LINKS NOTHING. The whole of what this arm
-            // composes is the consumer's own key and one string literal, so a
+            // composes is the consumer's own key and one fixed sentence, so a
             // plan with no text setting still links no parser, no renderer, no
             // amount formatter and no custom-cost resolver: see
             // `rust/examples/notext`, which is that plan and is measured.
             Presets::Ingredients(_, None) => {
-                params.push(Value::string(DROPDOWN_LADDER_LINE));
+                params.push(say(DROPDOWN_LADDER_LINE, &[]).on_setting(prefix, "\n"));
                 return localised_group(&params);
             }
             Presets::Ingredients(choices, Some(text)) => {
                 for c in choices {
                     let list = self.declared_list(prefix, &c.ingredients);
                     let rendered = (self.installed_language().render)(&ListText::List(list));
-                    params.push(preset_element(
-                        full,
-                        &c.value,
-                        alloc::vec![Value::Str(format!(
-                            "{}{}",
-                            INGREDIENT_PRESET_HEAD, rendered
-                        ))],
-                    ));
+                    params.push(ingredient_preset_line(prefix, full, &c.value, &rendered));
                 }
                 // THEN THE LADDER, WHICH IS THE ONE THING THE PRESET LINES
                 // ABOVE DO NOT SAY: a preset is what the author wrote, and what
                 // the game builds from it is what this mod set could resolve.
                 // See [`DROPDOWN_LADDER_LINE`].
-                params.push(Value::string(DROPDOWN_LADDER_LINE));
+                params.push(say(DROPDOWN_LADDER_LINE, &[]).on_setting(prefix, "\n"));
                 text
             }
             Presets::Cost(choices, text) => {
                 for c in choices {
-                    params.push(preset_element(full, &c.value, cost_preset_tail(c)));
+                    params.push(cost_preset_line(prefix, full, c));
                 }
                 text
             }
@@ -1282,9 +1268,7 @@ impl Lib {
             .iter()
             .position(|d| d.emitted_name(prefix) == full)
             .expect("a composed dropdown is one of this plan's settings");
-        params.push(Value::Str(dropdown_switch_line(
-            self.relative_order(i, text - 1),
-        )));
+        params.push(dropdown_switch_line(self.sits_above(i, text - 1)).on_setting(prefix, "\n"));
         localised_group(&params)
     }
 }
@@ -1317,14 +1301,53 @@ pub(crate) struct ResearchNumber {
     pub(crate) dropdown: Option<usize>,
 }
 
+/// See [`Lib::text_switch_line`](crate::Lib).
+pub(crate) const TEXT_SWITCH_ABOVE: Phrase = Phrase {
+    id: "text-switch-above",
+    text:
+        "Leave this as default and the option chosen above decides; anything else applies instead.",
+};
+pub(crate) const TEXT_SWITCH_BELOW: Phrase = Phrase {
+    id: "text-switch-below",
+    text:
+        "Leave this as default and the option chosen below decides; anything else applies instead.",
+};
+pub(crate) const TEXT_SWITCH_OWN_LIST: Phrase = Phrase {
+    id: "text-switch-own-list",
+    text: "Leave this as default and this mod's own list applies; anything else applies instead.",
+};
+
+/// See `Lib::research_range_line`.
+pub(crate) const NUMBER_SWITCH_ABOVE: Phrase = Phrase {
+    id: "number-switch-above",
+    text: "Leave this at 0 and the option chosen above supplies the number; otherwise a whole number up to __1__.",
+};
+pub(crate) const NUMBER_SWITCH_BELOW: Phrase = Phrase {
+    id: "number-switch-below",
+    text: "Leave this at 0 and the option chosen below supplies the number; otherwise a whole number up to __1__.",
+};
+pub(crate) const NUMBER_RANGE: Phrase = Phrase {
+    id: "number-range",
+    text: "A whole number from __1__ to __2__.",
+};
+
 /// The sentence appended to a DROPDOWN's composed description: the text setting
 /// beside it wins whenever it is not on the word.
-fn dropdown_switch_line(where_: &str) -> String {
-    format!(
-        "\nThe setting {} applies instead while it does not say default.",
-        where_
-    )
+pub(crate) fn dropdown_switch_line(above: bool) -> Said {
+    if above {
+        return say(DROPDOWN_SWITCH_ABOVE, &[]);
+    }
+    say(DROPDOWN_SWITCH_BELOW, &[])
 }
+
+pub(crate) const DROPDOWN_SWITCH_ABOVE: Phrase = Phrase {
+    id: "dropdown-switch-above",
+    text: "The setting above applies instead while it does not say default.",
+};
+pub(crate) const DROPDOWN_SWITCH_BELOW: Phrase = Phrase {
+    id: "dropdown-switch-below",
+    text: "The setting below applies instead while it does not say default.",
+};
 
 /// How many cost sources a technology declares. Exactly one is the rule and
 /// the data planner is where it is refused, so every walk that steps past a
@@ -1391,10 +1414,11 @@ fn validate_declared_packs(at: &str, who: &str, packs: &[Pack]) -> Result<(), St
 /// consumer's own entry, then the four or five things this library owes the
 /// player about the field beside it.
 ///
-/// SIX PARAMETERS AT MOST, and none of them a table beyond the consumer's key
-/// and the [`locale_ref`] wrapper around it, so the twenty-parameter ceiling
-/// [`MAX_LOCALISED_PARAMS`] records is nowhere near reached and this shape
-/// needs no nesting rule of its own.
+/// SIX PARAMETERS AT MOST, one per line: the consumer's own entry and up to five
+/// sentences, each in the wrapper [`Said::on_setting`] builds. A sentence's own
+/// values sit inside its wrapper, so the twenty-parameter ceiling
+/// [`MAX_LOCALISED_PARAMS`] records is nowhere near reached and the shape needs
+/// no nesting rule of its own.
 ///
 /// THE LINES ARE THE ANSWER TO WHAT A CLIENT MEASUREMENT FOUND. A player
 /// standing in the Mod Settings screen reads the tooltip whole (measured on
@@ -1405,8 +1429,8 @@ fn validate_declared_packs(at: &str, who: &str, packs: &[Pack]) -> Result<(), St
 /// the description is where the library can say what the field takes; the
 /// closed dropdown's LABEL beside it is truncated at about 37 characters, which
 /// is why nothing a player needs may live in a label. The default line shows
-/// the list the word `default` stands for, in the internal names the field
-/// actually takes; the ladder line, where this field has one, says that the
+/// the list this field is declared with, in the internal names it actually
+/// takes; the ladder line, where this field has one, says that the
 /// list the game builds from it can be shorter than the list shown; the format
 /// line says what to write and states the ceiling; the switch line says which
 /// of the two fields is
@@ -1433,25 +1457,36 @@ fn validate_declared_packs(at: &str, who: &str, packs: &[Pack]) -> Result<(), St
 /// two things: the ladder line's vocabulary, and whether the format line names
 /// the word `none`. See [`text_ladder_line`] and [`text_format_line`].
 pub(crate) fn text_description(
+    prefix: &str,
     head: Value,
     rendered: &str,
-    switch_line: &str,
+    switch_line: &Said,
     ingredients: bool,
     ladder: bool,
 ) -> Value {
     let mut params = alloc::vec![
         Value::string(""),
         head,
-        Value::Str(format!("\ndefault: {}", rendered)),
+        say(DEFAULT_LINE, &[rendered]).on_setting(prefix, "\n"),
     ];
     if ladder {
-        params.push(Value::string(text_ladder_line(ingredients)));
+        params.push(text_ladder_line(ingredients).on_setting(prefix, "\n"));
     }
-    params.push(Value::Str(text_format_line(ingredients)));
-    params.push(Value::string(switch_line));
-    params.push(Value::string(TEXT_FALLBACK_LINE));
+    params.push(text_format_line(ingredients).on_setting(prefix, "\n"));
+    params.push(switch_line.on_setting(prefix, "\n"));
+    params.push(say(TEXT_FALLBACK_LINE, &[]).on_setting(prefix, "\n"));
     Value::Arr(params)
 }
+
+/// The list this field is declared with, on the field itself. IT IS WHAT THE
+/// WORD `default` GIVES ONLY WHERE NO DROPDOWN SITS BESIDE THE FIELD; beside one
+/// the chosen option decides, and the switch line below says so. The word before
+/// the colon is the one a player types, in every language, so an entry for this
+/// line that lost it is a finding.
+pub(crate) const DEFAULT_LINE: Phrase = Phrase {
+    id: "default-line",
+    text: "default: __1__",
+};
 
 /// The whole `localised_description` a RESEARCH NUMBER is emitted with: the
 /// consumer's own entry, then the range the field takes.
@@ -1460,11 +1495,11 @@ pub(crate) fn text_description(
 /// numeric field with no visible bounds, and 0 there means something the player
 /// cannot guess: the dropdown beside it decides. Both sentences live in
 /// `research_range_line`, and this is the shape they are emitted in.
-pub(crate) fn number_description(head: Value, range_line: &str) -> Value {
+pub(crate) fn number_description(prefix: &str, head: Value, range_line: &Said) -> Value {
     Value::Arr(alloc::vec![
         Value::string(""),
         head,
-        Value::string(range_line),
+        range_line.on_setting(prefix, "\n"),
     ])
 }
 
@@ -1499,13 +1534,10 @@ pub(crate) fn number_description(head: Value, range_line: &str) -> Value {
 /// one parameter slot of the table holding it, the same as the bare key table
 /// it replaces, against the measured ceilings [`MAX_LOCALISED_PARAMS`] records
 /// (20 parameters per table, 20 levels of depth, no global table budget). The
-/// library's realistic worst composition loses nothing it can reach: the
-/// theoretical preset ceiling drops from 342 to 323 on a COST dropdown, and a
-/// 323-preset description carrying 647 wrappers both loads and resolves in
-/// full. An INGREDIENT dropdown's is 322 rather than 323, by arithmetic and
-/// not by a second measurement: [`DROPDOWN_LADDER_LINE`] spends one parameter
-/// slot a preset would otherwise have, and nothing else about the shape
-/// differs.
+/// library's realistic worst composition loses nothing it can reach: a dropdown
+/// of either kind takes 284 presets and is refused at 285, measured on 2.1.28
+/// with the preset lines carrying keys of their own, and
+/// `a_dropdown_stays_inside_the_depth_ceiling_to_284_presets` holds the number.
 pub(crate) fn locale_ref(section: &str, key: &str, raw: &str) -> Value {
     Value::Arr(alloc::vec![
         Value::string("?"),
@@ -1598,18 +1630,20 @@ pub(crate) fn description_ref(kind: &str, name: &str) -> Option<Value> {
 /// count: the default line is directly above this one beside a dropdown, and
 /// one line above it where the ladder line is composed. It used to be three
 /// lines up.
-pub(crate) fn text_format_line(ingredients: bool) -> String {
-    let mut line = format!(
-        "\nInternal names, as on the default line, up to {} characters.",
-        MAX_TEXT
-    );
+///
+/// AND IT IS A SLOT IN THE SENTENCE, so a translation cannot carry an old one
+/// either: an entry that wrote the digits out is a finding for a slot it lost.
+pub(crate) fn text_format_line(ingredients: bool) -> Said {
+    let limit = MAX_TEXT.to_string();
     if ingredients {
-        line.push_str(INGREDIENT_NONE_CLAUSE);
+        return say(INGREDIENT_FORMAT, &[&limit]);
     }
-    line
+    say(PACKS_FORMAT, &[&limit])
 }
 
-/// The word `none`, disclosed on the one setting kind that takes it.
+/// `PACKS_FORMAT` and [`INGREDIENT_FORMAT`] are the two of them, and what
+/// separates them is the word `none`, disclosed on the one setting kind that
+/// takes it.
 ///
 /// THE WORD IS A FEATURE AND WAS DOCUMENTED NOWHERE A PLAYER LOOKS. `none`
 /// empties an ingredient list, the recipe reaches the game with no ingredients
@@ -1617,13 +1651,18 @@ pub(crate) fn text_format_line(ingredients: bool) -> String {
 /// That is a legitimate thing for a player to want, so it is kept and said out
 /// loud.
 ///
-/// AND IT IS NOT SAID ON A PACKS SETTING, which is why it is a clause of its
-/// own rather than part of the sentence above it. A packs list REFUSES the
-/// word, with `research takes at least one science pack`: telling a player to
-/// type a word the library turns down would be worse than saying nothing at
-/// all.
-pub(crate) const INGREDIENT_NONE_CLAUSE: &str =
-    " The word none empties the list, so the recipe costs nothing to craft.";
+/// AND IT IS NOT SAID ON A PACKS SETTING, which is why there are two sentences
+/// rather than one with a clause added. A packs list REFUSES the word, with
+/// `research takes at least one science pack`: telling a player to type a word
+/// the library turns down would be worse than saying nothing at all.
+pub(crate) const PACKS_FORMAT: Phrase = Phrase {
+    id: "text-format-packs",
+    text: "Internal names, as on the default line, up to __1__ characters.",
+};
+pub(crate) const INGREDIENT_FORMAT: Phrase = Phrase {
+    id: "text-format-ingredients",
+    text: "Internal names, as on the default line, up to __1__ characters. The word none empties the list, so the recipe costs nothing to craft.",
+};
 
 /// What a RESOLVE-OR-DROP ladder costs the list a text setting renders, said on
 /// the field that renders it, and packs and ingredients get different words for
@@ -1681,12 +1720,11 @@ pub(crate) const INGREDIENT_NONE_CLAUSE: &str =
 /// sits directly under it. `text_carries_ladder_line` is where the choice is
 /// made, and it reads the same `text_switch_dropdown` walk the switch line
 /// uses.
-pub(crate) fn text_ladder_line(ingredients: bool) -> &'static str {
+pub(crate) fn text_ladder_line(ingredients: bool) -> Said {
     if ingredients {
-        INGREDIENT_LADDER_LINE
-    } else {
-        PACKS_LADDER_LINE
+        return say(INGREDIENT_LADDER_LINE, &[]);
     }
+    say(PACKS_LADDER_LINE, &[])
 }
 
 /// [`text_ladder_line`]'s INGREDIENT arm: the entry goes, and what the player
@@ -1697,8 +1735,10 @@ pub(crate) fn text_ladder_line(ingredients: bool) -> &'static str {
 /// chose names something your mods do not have, the next name it offers is used
 /// instead" spent eighteen words setting up a condition the shorter opening
 /// states as a fact about the entry itself.
-pub(crate) const INGREDIENT_LADDER_LINE: &str =
-    "\nAn entry your mods lack takes the mod's next name for it or is left out; two landing on one name are added, so what you craft can be shorter than shown.";
+pub(crate) const INGREDIENT_LADDER_LINE: Phrase = Phrase {
+    id: "text-ladder-ingredients",
+    text: "An entry your mods lack takes the mod's next name for it or is left out; two landing on one name are added, so what you craft can be shorter than shown.",
+};
 
 /// [`text_ladder_line`]'s PACKS arm, in the packs vocabulary: a pack rather
 /// than a name, and a research that takes fewer of them rather than a craft
@@ -1716,8 +1756,10 @@ pub(crate) const INGREDIENT_LADDER_LINE: &str =
 /// on a distinction the screen had already made; the vocabulary that separates
 /// this arm from the ingredient one is "pack" against "name" and "the research"
 /// against "what you craft", which is what the two negative gate checks read.
-pub(crate) const PACKS_LADDER_LINE: &str =
-    "\nA pack your mods lack takes the mod's next name for it or is left out; two landing on one pack are added, so the research can take fewer packs than shown.";
+pub(crate) const PACKS_LADDER_LINE: Phrase = Phrase {
+    id: "text-ladder-packs",
+    text: "A pack your mods lack takes the mod's next name for it or is left out; two landing on one pack are added, so the research can take fewer packs than shown.",
+};
 
 /// The same disclosure on an INGREDIENT DROPDOWN, where the lists it is about
 /// are the author's PRESETS rather than one default list.
@@ -1748,8 +1790,10 @@ pub(crate) const PACKS_LADDER_LINE: &str =
 /// lacks them is disclosed where it happens, on the technology's tooltip, by
 /// `pack_dropped_note` and `packless_source_note`; a sentence on the dropdown
 /// would be about a list that dropdown does not render.
-pub(crate) const DROPDOWN_LADDER_LINE: &str =
-    "\nAn entry your mods lack takes the mod's next name for it or is left out; two landing on one name are added, so an option can craft a shorter list than it shows.";
+pub(crate) const DROPDOWN_LADDER_LINE: Phrase = Phrase {
+    id: "dropdown-ladder",
+    text: "An entry your mods lack takes the mod's next name for it or is left out; two landing on one name are added, so an option can craft a shorter list than it shows.",
+};
 
 /// What happens to a text this library cannot use.
 ///
@@ -1781,33 +1825,45 @@ pub(crate) const DROPDOWN_LADDER_LINE: &str =
 /// which is what keeps this line's second clause true. Naming both places, the
 /// log or the load error, is therefore the whole claim this line is allowed to
 /// make.
-pub(crate) const TEXT_FALLBACK_LINE: &str =
-    "\nText this mod cannot use is set aside as though it said default; the reason is in the log or the load error.";
+pub(crate) const TEXT_FALLBACK_LINE: Phrase = Phrase {
+    id: "text-set-aside",
+    text: "Text this mod cannot use is set aside as though it said default; the reason is in the log or the load error.",
+};
 
-/// One preset's line: a newline, the value's own locale entry, and what it
-/// means. The LABEL IS THE LOCALISED ONE, because that is what the settings
-/// screen shows in the dropdown itself; naming the raw key here would tell the
-/// player about a value they never see. That entry is REQUIRED by the locale
-/// checker, so where it is missing the checker has already said so and
-/// [`locale_ref`]'s raw fallback shows the player the internal value, which is
-/// a thing they can type.
-///
-/// THE TAIL IS VALUES, NOT A STRING, because what a preset means is not always
-/// text this library can spell: a research preset ends in the source
-/// technology's own name key, which only the engine can render. An ingredient
-/// preset hands over the one string it always was.
-fn preset_element(full: &str, value: &str, tail: Vec<Value>) -> Value {
-    let mut items = alloc::vec![
-        Value::string(""),
-        Value::string("\n"),
-        locale_ref("string-mod-setting", &format!("{}-{}", full, value), value),
-    ];
-    items.extend(tail);
-    Value::Arr(items)
+/// What a preset's line opens with: the option's own name, as the closed
+/// dropdown shows it. The LABEL IS THE LOCALISED ONE, because that is what the
+/// settings screen shows in the dropdown itself; naming the raw key here would
+/// tell the player about a value they never see. That entry is REQUIRED by the
+/// locale checker, so where it is missing the checker has already said so and
+/// [`locale_ref`]'s raw fallback shows the player the internal value, which is a
+/// thing they can type.
+fn preset_label(full: &str, value: &str) -> Value {
+    locale_ref("string-mod-setting", &format!("{}-{}", full, value), value)
 }
 
-/// What opens the second line of an INGREDIENT preset, and it is a line of its
-/// own rather than a separator.
+/// One INGREDIENT preset: its name, and under it what it crafts in the words the
+/// field beside it takes.
+///
+/// THE WHOLE LINE IS ONE PARAMETER of the group above it, so
+/// [`localised_group`]'s nesting rule counts it as one whatever it holds, and so
+/// does a cost preset's. Each is five levels deep, which is what the depth
+/// ceiling at [`localised_group`] is counted from.
+pub(crate) fn ingredient_preset_line(
+    prefix: &str,
+    full: &str,
+    value: &str,
+    rendered: &str,
+) -> Value {
+    Value::Arr(alloc::vec![
+        Value::string(""),
+        Value::string("\n"),
+        preset_label(full, value),
+        say(PRESET_TO_TYPE, &[rendered]).on_setting(prefix, "\n  "),
+    ])
+}
+
+/// The second line of an INGREDIENT preset, and it is a line of its own rather
+/// than a separator.
 ///
 /// TWO VOCABULARIES ARE NOT ONE RUN OF TEXT. A preset's label is the
 /// consumer's display prose ("Default: 4 iron plates, 2 gears") and the
@@ -1825,10 +1881,29 @@ fn preset_element(full: &str, value: &str, tail: Vec<Value>) -> Value {
 /// to put in the field. The instruction was the whole point of the line and the
 /// second word is what makes it one.
 ///
-/// A COST PRESET KEEPS ITS `": cost of "` (see [`cost_preset_tail`]) because it
+/// A COST PRESET KEEPS ITS `": cost of "` (see [`cost_preset_line`]) because it
 /// has only one vocabulary: a localised label followed by a localised
 /// technology name is prose throughout, and there is nothing in it to copy.
-pub(crate) const INGREDIENT_PRESET_HEAD: &str = "\n  to type: ";
+///
+/// THE BREAK AND THE INDENT ARE NOT IN THE SENTENCE. They are the lead
+/// [`ingredient_preset_line`] hands over, so an entry cannot lose either.
+pub(crate) const PRESET_TO_TYPE: Phrase = Phrase {
+    id: "preset-to-type",
+    text: "to type: __1__",
+};
+
+/// `PRESET_COST` and [`PRESET_FALLBACK_COST`] are a research preset's line, and
+/// THE OPTION'S NAME IS A SLOT IN BOTH. The colon after it is part of a sentence
+/// about the option, and the languages this is translated into do not all put
+/// one there, or put a space in front of it when they do.
+pub(crate) const PRESET_COST: Phrase = Phrase {
+    id: "preset-cost",
+    text: "__1__: cost of __2__",
+};
+pub(crate) const PRESET_FALLBACK_COST: Phrase = Phrase {
+    id: "preset-fallback-cost",
+    text: "__1__: the fallback cost",
+};
 
 /// What a research preset means: the technology whose cost it copies, named
 /// through the game's own key, which is as close to the name the player sees
@@ -1866,25 +1941,39 @@ pub(crate) const INGREDIENT_PRESET_HEAD: &str = "\n  to type: ";
 /// installed mod declared cost the consumer the entire tooltip, silently,
 /// which is what the client probe measured.
 ///
-/// AND `display` REPLACES THE WHOLE TAIL, both arms of it. An author who writes
-/// one is saying what this option costs in their own words, which is the one
-/// thing this stage cannot work out for itself: it sees `mods` and never
-/// `data.raw`, so what it would otherwise name is the ladder's FIRST rung,
-/// which is the truth about the declaration and can be false about the game. It
+/// AND `display` REPLACES WHAT FOLLOWS THE NAME, in both arms. An author who
+/// writes one is saying what this option costs in their own words, which is the
+/// one thing this stage cannot work out for itself: it sees `mods` and never
+/// `data.raw`, so what it would otherwise name is the ladder's FIRST rung, which
+/// is the truth about the declaration and can be false about the game. It
 /// replaces "the fallback cost" as readily as it replaces a technology's name,
 /// because a choice with no source at all is exactly one an author may want to
 /// describe. See [`CostChoice::display`].
-fn cost_preset_tail(c: &CostChoice) -> Vec<Value> {
+///
+/// AND THAT LINE CARRIES NO KEY OF THIS LIBRARY'S, because the sentence is the
+/// author's and not this library's to offer for translation. A mod that is
+/// translated leaves `display` out: docs/usage.md says so.
+fn cost_preset_line(prefix: &str, full: &str, c: &CostChoice) -> Value {
+    let label = preset_label(full, &c.value);
     if !c.display.is_empty() {
-        return alloc::vec![Value::Str(format!(": {}", c.display))];
+        return Value::Arr(alloc::vec![
+            Value::string(""),
+            Value::string("\n"),
+            label,
+            Value::Str(format!(": {}", c.display)),
+        ]);
     }
-    match c.sources.first() {
-        Some(name) => alloc::vec![
-            Value::string(": cost of "),
-            locale_ref("technology-name", name, name),
-        ],
-        None => alloc::vec![Value::string(": the fallback cost")],
-    }
+    let line = match c.sources.first() {
+        Some(name) => Said {
+            phrase: PRESET_COST,
+            values: alloc::vec![label, locale_ref("technology-name", name, name)],
+        },
+        None => Said {
+            phrase: PRESET_FALLBACK_COST,
+            values: alloc::vec![label],
+        },
+    };
+    line.on_setting(prefix, "\n")
 }
 
 /// The engine's ceiling on one localised string's parameters, and it is PER
@@ -1919,7 +2008,7 @@ pub(crate) const MAX_LOCALISED_PARAMS: usize = 20;
 /// anyone has written; the nesting exists so that the one past the fill point
 /// is a line in a tooltip rather than a load failure naming nothing useful.
 /// `an_ingredient_description_nests_past_seventeen_presets` and
-/// `a_cost_dropdown_description_nests_past_nineteen_presets` pin the two points.
+/// `a_cost_dropdown_description_nests_past_eighteen_presets` pin the two points.
 pub(crate) fn localised_group(params: &[Value]) -> Value {
     let mut items = alloc::vec![Value::string("")];
     if params.len() <= MAX_LOCALISED_PARAMS {

@@ -217,9 +217,9 @@ fn cost_of_tech_copies_what_the_source_settled_on() {
         );
         let want = if c.noted {
             alloc::format!(
-                r#"["", {}, "{}"]"#,
+                r#"["", {}, {}]"#,
                 description_ref_in("technology", "steelworks-lane-balancer"),
-                copied_cost_note("steelworks-balancer")
+                note_of("", &copied_cost_note("steelworks-balancer"))
             )
         } else {
             "<absent>".into()
@@ -287,8 +287,8 @@ fn cost_of_tech_chains_in_declaration_order() {
     assert_eq!(
         rendered_field(&third, "localised_description"),
         alloc::format!(
-            "[\"\", \"The last link.\", \"\n{}\"]",
-            copied_cost_note("steelworks-second")
+            "[\"\", \"The last link.\", {}]",
+            note_of("\n", &copied_cost_note("steelworks-second"))
         )
     );
 }

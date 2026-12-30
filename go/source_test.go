@@ -1172,24 +1172,24 @@ type noteComposer struct {
 	// what is one line saying what the degradation is.
 	what string
 	// empty is the sentence with nothing in the slot a name goes in.
-	empty func() string
+	empty func() said
 }
 
 var noteComposers = []noteComposer{
 	{
 		name: "fallbackNote", bytes: 128, player: true,
 		what:  "a stored value the player typed could not be used, so the field behaved as though it had been left alone",
-		empty: func() string { return fallbackNote("", false) },
+		empty: func() said { return fallbackNote("", false) },
 	},
 	{
 		name: "packDroppedNote", bytes: 84,
 		what:  "the chosen source lost SOME of its science packs to the tool probe",
-		empty: func() string { return packDroppedNote("") },
+		empty: func() said { return packDroppedNote("") },
 	},
 	{
 		name: "packlessSourceNote", bytes: 132,
 		what:  "the chosen source lost EVERY pack to the tool probe, and a declared cost sits behind it",
-		empty: func() string { return packlessSourceNote("") },
+		empty: func() said { return packlessSourceNote("") },
 	},
 	{
 		name: "unpricedSourceNote", bytes: 168,
@@ -1202,52 +1202,46 @@ var noteComposers = []noteComposer{
 		empty: packlessNote,
 	},
 	{
-		name: "ingredientlessNote", bytes: 112,
+		name: "ingredientlessNote", bytes: 213,
 		what:  "every ingredient the recipe names was put to the game and every ladder ran out, so the recipe is emitted with none and costs nothing to craft",
 		empty: ingredientlessNote,
 	},
 	{
 		name: "unreadableSourceNote", bytes: 135,
 		what:  "the chosen source's pack list is in neither engine form, and a declared cost sits behind it",
-		empty: func() string { return unreadableSourceNote("") },
+		empty: func() said { return unreadableSourceNote("") },
 	},
 	{
 		name: "unreadableCopyNote", bytes: 121,
 		what:  "the same list with nothing declared behind it, so the unit is emitted with no packs at all",
-		empty: func() string { return unreadableCopyNote("") },
+		empty: func() said { return unreadableCopyNote("") },
 	},
 	{
 		name: "copiedCostNote", bytes: 114,
 		what:  "the technology a CostOfTech copies carries a note of its own, so the copy points at it rather than repeating it",
-		empty: func() string { return copiedCostNote("") },
+		empty: func() said { return copiedCostNote("") },
 	},
 	{
 		name: "clampedItemNote", bytes: 128,
 		what:  "two ladders landed on one item above the engine's 65535",
-		empty: func() string { return clampedItemNote("") },
+		empty: func() said { return clampedItemNote("", false) },
 	},
 	{
-		name: "clampedFluidNote", bytes: 145,
+		name: "clampedFluidNote", bytes: 246,
 		what:  "two ladders landed on one fluid above the engine's 1e301",
-		empty: func() string { return clampedFluidNote("") },
+		empty: func() said { return clampedFluidNote("") },
 	},
 	{
 		name: "cyclePrereqNote", bytes: 129,
 		what:  "a prerequisite this plan made would loop the technology tree, so it was dropped",
-		empty: func() string { return cyclePrereqNote("") },
+		empty: func() said { return cyclePrereqNote("") },
 	},
 	{
 		name: "cycleSpliceNote", bytes: 131,
 		what:  "a splice this plan made would loop the technology tree, so it was dropped",
-		empty: func() string { return cycleSpliceNote("") },
+		empty: func() said { return cycleSpliceNote("") },
 	},
 }
-
-// noteDecorators are the wrappers a composer's sentence may be handed to on the
-// way into noteOn. They compose no sentence of their own, so they are looked
-// THROUGH rather than counted: see withDestruction, which joins the engine's
-// own permanent cost to a note whose ingredient list moved.
-var noteDecorators = []string{"withDestruction"}
 
 // TestEveryNoteCallSiteIsAccountedFor is the property. It reads the package's
 // own files, finds every noteOn call, names the composer each one hands over,
@@ -1286,8 +1280,8 @@ func TestEveryNoteCallSiteIsAccountedFor(t *testing.T) {
 					" every note is one named composer so this test can account for it",
 					fset.Position(call.Pos()))
 			default:
-				t.Errorf("%s: a noteOn call names %v; exactly one of them is the composer and"+
-					" the rest have to be decorators listed in noteDecorators",
+				t.Errorf("%s: a noteOn call names %v; a note is ONE sentence with a key of its own,"+
+					" so exactly one composer builds it and nothing is joined onto it",
 					fset.Position(call.Pos()), named)
 			}
 			return true
@@ -1307,10 +1301,10 @@ func TestEveryNoteCallSiteIsAccountedFor(t *testing.T) {
 				" a composer nothing records is a row that has stopped guarding something, so delete both or restore the call",
 				nc.name, nc.what)
 		}
-		if got := len(nc.empty()); got != nc.bytes {
+		if got := len(nc.empty().text("")); got != nc.bytes {
 			t.Errorf("%s composes %d bytes with an empty argument slot and the table pins %d;"+
 				" the sentence moved, so move testdata, docs/usage.md and the design record with it\n  %q",
-				nc.name, got, nc.bytes, nc.empty())
+				nc.name, got, nc.bytes, nc.empty().text(""))
 		}
 	}
 	for name := range seen {
@@ -1348,8 +1342,7 @@ func noteComposerFor(name string) int {
 	return -1
 }
 
-// composersIn reports every function a note argument calls, with the decorators
-// looked through. A composer is what is left.
+// composersIn reports every function a note argument calls.
 func composersIn(arg ast.Expr) []string {
 	var out []string
 	ast.Inspect(arg, func(n ast.Node) bool {
@@ -1359,9 +1352,6 @@ func composersIn(arg ast.Expr) []string {
 		}
 		id, ok := call.Fun.(*ast.Ident)
 		if !ok {
-			return true
-		}
-		if contains(noteDecorators, id.Name) {
 			return true
 		}
 		out = append(out, id.Name)

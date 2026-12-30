@@ -1,11 +1,12 @@
 use alloc::format;
-use alloc::string::String;
+use alloc::string::{String, ToString};
 use alloc::vec;
 use alloc::vec::Vec;
 
 use crate::cycle::render_cycle_path;
 use crate::ingredient_list::{IngredientList, ListEntry, ListKind, ListText, DEFAULT};
 use crate::op::{path_key, Op};
+use crate::phrase::{say, Phrase, Said};
 use crate::plan::{
     Amount, CostChoice, CustomCost, Ingredient, IngredientChoice, ItemDecl, Lib, Pack, RecipeDecl,
     SettingDecl, TechDecl, UnitSpec,
@@ -62,7 +63,7 @@ pub(crate) enum CostTier {
         /// tier's sentences one at a time. It is the TOOLTIP half of what
         /// `source` used to do, and it covers what naming sentences cannot: see
         /// [`Resolution::note_at`].
-        note: String,
+        note: Said,
     },
 }
 
@@ -778,8 +779,8 @@ impl Lib {
         // and the emit loop can read one per prototype without asking whether
         // it exists.
         let mut res = Resolution {
-            recipe_notes: vec![String::new(); self.recipes.len()],
-            tech_notes: vec![String::new(); self.techs.len()],
+            recipe_notes: vec![Said::default(); self.recipes.len()],
+            tech_notes: vec![Said::default(); self.techs.len()],
             ..Default::default()
         };
 
@@ -1580,8 +1581,8 @@ pub(crate) struct Resolution {
     /// A VECTOR SIZED UP FRONT, not a map keyed by name: the emit loop reads it
     /// by the same index it reads `recipes` and `craft_times` by, and a map
     /// would be an iteration order this library does not allow anywhere.
-    pub(crate) recipe_notes: Vec<String>,
-    pub(crate) tech_notes: Vec<String>,
+    pub(crate) recipe_notes: Vec<Said>,
+    pub(crate) tech_notes: Vec<Said>,
     /// The FIRST answer resolution could not degrade. The producers left are a
     /// stored dropdown value the setting does not offer (the engine resets one
     /// before any stage runs, so only a hand-edited file reaches it) and the two
@@ -1729,18 +1730,18 @@ impl Resolution {
         // list was MEANT to be empty, and the two are different in kind rather
         // than in degree. A declared empty list and the word `none` a player
         // typed are DELIBERATE: somebody chose a free craft and is told so where
-        // they chose it, by `INGREDIENT_NONE_CLAUSE` on the setting's own
+        // they chose it, by `INGREDIENT_FORMAT` on the setting's own
         // description and by the author's own declaration. Both of those arrive
         // here with `resolved_from` empty, because nothing was resolved from
         // anything; this arm is the one where a non-empty declaration came in
         // and nothing came out.
         //
-        // THE DESTRUCTION TAIL RIDES ON IT for the reason
-        // [`clamped_item_note`]'s does: the ingredient list itself is what
-        // moved, and it moved as far as it can.
+        // THE DESTRUCTION SENTENCE IS PART OF IT for the reason
+        // [`clamped_item_note`]'s is: the ingredient list itself is what moved,
+        // and it moved as far as it can.
         if !resolved_from.is_empty() && list.is_empty() {
             self.logs.push(ingredientless_line(subject));
-            self.note_on(tgt, with_destruction(ingredientless_note(), true));
+            self.note_on(tgt, ingredientless_note());
         }
         self.recipes.push(list);
     }
@@ -1841,7 +1842,7 @@ impl Resolution {
     /// from the walk's own loop, so an out-of-range one is this file having
     /// gone wrong rather than anything a consumer can reach, and a panic naming
     /// the line is a better answer than a note silently dropped.
-    pub(crate) fn note_on(&mut self, tgt: NoteTarget, note: String) {
+    pub(crate) fn note_on(&mut self, tgt: NoteTarget, note: Said) {
         let notes = if tgt.tech {
             &mut self.tech_notes
         } else {
@@ -1874,7 +1875,7 @@ impl Resolution {
     /// not a slot: there is nothing to snapshot and put back, and
     /// [`Resolution::retract_log`]'s no-op on a line that was never written is
     /// what makes naming them safe.
-    pub(crate) fn note_at(&self, tgt: NoteTarget) -> String {
+    pub(crate) fn note_at(&self, tgt: NoteTarget) -> Said {
         if tgt.tech {
             self.tech_notes[tgt.index].clone()
         } else {
@@ -1882,13 +1883,13 @@ impl Resolution {
         }
     }
 
-    pub(crate) fn restore_note(&mut self, tgt: NoteTarget, note: &str) {
+    pub(crate) fn restore_note(&mut self, tgt: NoteTarget, note: Said) {
         let notes = if tgt.tech {
             &mut self.tech_notes
         } else {
             &mut self.recipe_notes
         };
-        notes[tgt.index] = String::from(note);
+        notes[tgt.index] = note;
     }
 
     /// Takes one accumulated log line back, the FIRST one that is exactly the
@@ -2114,15 +2115,40 @@ pub(crate) fn number_fallback(reason: &str) -> String {
     player_fallback(reason, "number", "")
 }
 
+/// What changing a recipe costs a player who has already built with it, and it
+/// is the engine's doing rather than this library's.
+///
+/// MEASURED on 2.0.77 by the consumer's second migration assessment: an
+/// assembling machine whose recipe changes has its input slots emptied of
+/// anything the new ingredient list does not use, up to eighty items destroyed
+/// outright rather than spilled on the ground, with no line anywhere. Nothing a
+/// mod emits can change it, so the only thing left is to say so before the
+/// player acts.
+///
+/// ONE SPELLING, TWO READERS. It closes every recipe note whose ingredient list
+/// moved, and it is the tail of the ERROR line an ingredient text falls back
+/// with, and the two must not drift apart. In a note it is part of the phrase
+/// rather than a phrase of its own, so a translator has the whole tooltip line
+/// in one entry: a language that puts no space between two sentences could not
+/// take back one this library joined them with.
+///
+/// A MACRO AND NOT A CONSTANT, because `concat!` takes literals and nothing
+/// else, and a phrase's text is one `&'static str`.
+macro_rules! recipe_change_sentence {
+    () => {
+        "Changing a recipe empties an assembling machine's input slots of anything the new list does not use."
+    };
+}
+
 /// [`text_fallback`] for a RECIPE'S INGREDIENT LIST, which is the one fallback
 /// whose fix costs the player something the engine will not give back.
 ///
 /// THE PACK TEXT AND THE TWO NUMBERS DO NOT CARRY IT. Repricing a research
 /// destroys nothing; changing a recipe empties every assembling machine holding
 /// ingredients the new list does not use, measured and irreversible. See
-/// [`RECIPE_CHANGE_SENTENCE`], which the recipe's own tooltip note carries too.
+/// `recipe_change_sentence!`, which the recipe's own tooltip note carries too.
 pub(crate) fn recipe_text_fallback(reason: &str) -> String {
-    player_fallback(reason, "text", &format!(" {}", RECIPE_CHANGE_SENTENCE))
+    player_fallback(reason, "text", concat!(" ", recipe_change_sentence!()))
 }
 
 /// Whether a TEXT setting bound to this target decides a recipe's ingredient
@@ -2153,20 +2179,17 @@ pub(crate) fn text_fallback_for(tgt: NoteTarget, reason: &str) -> String {
     }
 }
 
-/// What changing a recipe costs a player who has already built with it, and it
-/// is the engine's doing rather than this library's.
-///
-/// MEASURED on 2.0.77 by the consumer's second migration assessment: an
-/// assembling machine whose recipe changes has its input slots emptied of
-/// anything the new ingredient list does not use, up to eighty items destroyed
-/// outright rather than spilled on the ground, with no line anywhere. Nothing a
-/// mod emits can change it, so the only thing left is to say so before the
-/// player acts.
-///
-/// ONE CONSTANT, TWO READERS. It is the tail of a recipe's tooltip note and the
-/// tail of the ERROR line an ingredient text falls back with, and the two must
-/// not drift apart.
-pub(crate) const RECIPE_CHANGE_SENTENCE: &str = "Changing a recipe empties an assembling machine's input slots of anything the new list does not use.";
+macro_rules! value_set_aside_text {
+    () => {
+        "The stored value of __1__ could not be used, so the game loaded as though that setting had been left alone. The reason is in the log."
+    };
+}
+
+macro_rules! amount_capped_text {
+    () => {
+        "Two ingredients resolved onto __1__ and the total was above what one slot holds, so it was capped at __2__. The reason is in the log."
+    };
+}
 
 /// The trailing line a prototype whose stored value was set aside carries in
 /// its own `localised_description`.
@@ -2178,28 +2201,30 @@ pub(crate) const RECIPE_CHANGE_SENTENCE: &str = "Changing a recipe empties an as
 /// typed something the library could not use had nothing where they look saying
 /// the game is not what they asked for.
 ///
-/// ENGLISH LITERALS, NEVER A LOCALE KEY, and that is measured rather than
-/// preferred. On 2.0.77 a localised string holding an UNDEFINED key drops the
-/// whole prototype description silently: no `Unknown key` marker, no empty
-/// line, the title and the ingredients still drawn, exit 0, and the engine's
-/// own dump holding the description verbatim, so no gate in this repository
-/// could see it. A key wrapped as `{"?", {key}, "literal"}` survives, but the
-/// library has no localisation channel for prototype prose at all:
-/// `append_localised` wraps a consumer's own `description` as a literal too,
-/// and INVENTING a key would make every consumer owe an entry whose absence
-/// deletes the sentence it was meant to carry. Every sentence this library
-/// composes onto a SETTING is already an English literal for the same reason.
+/// A KEY WITH THE ENGLISH BEHIND IT, AND NEVER A BARE KEY. Measured on 2.0.77
+/// and again on 2.1.28, a localised string holding an UNDEFINED key drops the
+/// whole prototype description silently: no `Unknown key` marker, no empty line,
+/// the title and the ingredients still drawn, exit 0, and `--dump-data` holding
+/// the description verbatim. That measurement used to be the reason this
+/// sentence was an English literal and nothing else, and the two halves of the
+/// reason have come apart. A key inside `{"?", ..., "literal"}` costs nothing
+/// where it is undefined, which was recorded here all along; and a key under the
+/// consumer's own section owes no consumer an entry, because its absence shows
+/// the English rather than deleting it. So the sentence is translatable and the
+/// rule that survives is about the wrapper: see [`crate::phrase`], which is the
+/// one place a sentence of this library's meets a key.
 ///
-/// THE ONE KEY A PROTOTYPE DOES CARRY IS NOT INVENTED AND IS NOT THIS SENTENCE.
-/// A note with no declared `description` opens with
+/// AND THE PROTOTYPE'S OWN DESCRIPTION KEY IS STILL A DIFFERENT THING. A note
+/// with no declared `description` opens with
 /// [`description_ref`](crate::settings::description_ref)'s wrapper over the
 /// prototype's own `[recipe-description]` or `[technology-description]` entry,
-/// which is a key the author may already have written and owes nothing for; the
-/// note itself is still the literal after it. See that function for the shape
-/// and for the measurement that makes it safe.
+/// which is a key the author may already have written and owes nothing for. See
+/// that function for the shape and for the measurement that makes it safe.
 ///
-/// THE TAIL IS SCOPED BY WHAT MOVED, not by what kind of prototype carries it:
-/// `destroys_inputs` is true only where the ingredient list itself changed. See
+/// THE CLOSING SENTENCE IS SCOPED BY WHAT MOVED, not by what kind of prototype
+/// carries it: `destroys_inputs` is true only where the ingredient list itself
+/// changed, so a sentence about an emptied assembling machine cannot be written
+/// onto a prototype whose ingredient list did not move. See
 /// [`Resolution::note_on`].
 ///
 /// IT NAMES NO TARGET, and that is measured rather than tidy. The sentence used
@@ -2212,25 +2237,21 @@ pub(crate) const RECIPE_CHANGE_SENTENCE: &str = "Changing a recipe empties an as
 /// the player had left the field alone. Naming the preset instead would mean
 /// hoisting `read_dropdown` above the composer, which `resolve` keeps
 /// deliberately late; the generic is true without it.
-pub(crate) fn fallback_note(setting: &str, destroys_inputs: bool) -> String {
-    with_destruction(
-        format!(
-            "The stored value of {} could not be used, so the game loaded as though that setting had been left alone. The reason is in the log.",
-            setting
-        ),
-        destroys_inputs,
-    )
+pub(crate) fn fallback_note(setting: &str, destroys_inputs: bool) -> Said {
+    if destroys_inputs {
+        return say(VALUE_SET_ASIDE_RECIPE, &[setting]);
+    }
+    say(VALUE_SET_ASIDE, &[setting])
 }
 
-/// The one place the engine's own permanent cost is joined to a note, so a
-/// sentence about an emptied assembling machine cannot be written onto a
-/// prototype whose ingredient list did not move. See [`Resolution::note_on`].
-pub(crate) fn with_destruction(note: String, destroys_inputs: bool) -> String {
-    if destroys_inputs {
-        return format!("{} {}", note, RECIPE_CHANGE_SENTENCE);
-    }
-    note
-}
+pub(crate) const VALUE_SET_ASIDE: Phrase = Phrase {
+    id: "note-value-set-aside",
+    text: value_set_aside_text!(),
+};
+pub(crate) const VALUE_SET_ASIDE_RECIPE: Phrase = Phrase {
+    id: "note-value-set-aside-recipe",
+    text: concat!(value_set_aside_text!(), " ", recipe_change_sentence!()),
+};
 
 /// The notes an ENVIRONMENTAL degradation leaves in the prototype's own
 /// description, in the voice [`fallback_note`] established and for the same
@@ -2302,12 +2323,15 @@ pub(crate) fn with_destruction(note: String, destroys_inputs: bool) -> String {
 /// differently or not at all (their third migration assessment, finding 22).
 /// The three lines named above are that sentence, composed here, so the
 /// exclusion is now backed by the library's own output.
-pub(crate) fn pack_dropped_note(name: &str) -> String {
-    format!(
-        "This game has no {}, so this research was priced without it. The reason is in the log.",
-        name
-    )
+pub(crate) fn pack_dropped_note(name: &str) -> Said {
+    say(PACK_DROPPED, &[name])
 }
+
+pub(crate) const PACK_DROPPED: Phrase = Phrase {
+    id: "note-pack-dropped",
+    text:
+        "This game has no __1__, so this research was priced without it. The reason is in the log.",
+};
 
 /// What a technology carries when the cost it copies named science packs and
 /// this game has none of them.
@@ -2331,12 +2355,14 @@ pub(crate) fn pack_dropped_note(name: &str) -> String {
 /// exactly what the library did next and is true at that point in the walk. The
 /// note is PLAYER-FACING and is read after the whole resolution, beside numbers
 /// the player may have moved. Same event, two readers, two moments.
-pub(crate) fn packless_source_note(source: &str) -> String {
-    format!(
-        "This game has none of the science packs the {} cost names, so that cost was not used to price this research. The reason is in the log.",
-        source
-    )
+pub(crate) fn packless_source_note(source: &str) -> Said {
+    say(SOURCE_PACKLESS, &[source])
 }
+
+pub(crate) const SOURCE_PACKLESS: Phrase = Phrase {
+    id: "note-source-packless",
+    text: "This game has none of the science packs the __1__ cost names, so that cost was not used to price this research. The reason is in the log.",
+};
 
 /// What a technology carries when NOT ONE source in the chosen tier's ladder
 /// handed this library a cost it could copy: the research is priced without one
@@ -2378,11 +2404,14 @@ pub(crate) fn packless_source_note(source: &str) -> String {
 ///
 /// AND IT TAKES NO ARGUMENT AT ALL, for the reason [`packless_note`] takes
 /// none: there is no source to name, because not one of them answered.
-pub(crate) fn unpriced_source_note() -> String {
-    String::from(
-        "No technology this research takes its cost from carries a cost this mod can use here, so this research has no prerequisite and no copied cost. The reason is in the log.",
-    )
+pub(crate) fn unpriced_source_note() -> Said {
+    say(SOURCE_UNPRICED, &[])
 }
+
+pub(crate) const SOURCE_UNPRICED: Phrase = Phrase {
+    id: "note-source-unpriced",
+    text: "No technology this research takes its cost from carries a cost this mod can use here, so this research has no prerequisite and no copied cost. The reason is in the log.",
+};
 
 /// What a technology priced in NO science pack at all carries when every pack
 /// it named was PUT TO THE GAME and the game had none of them.
@@ -2397,11 +2426,14 @@ pub(crate) fn unpriced_source_note() -> String {
 /// are in the ERROR line, where an author reading a log can use them; a player
 /// hovering a technology cannot act on a list of prototype names their mod set
 /// does not have.
-pub(crate) fn packless_note() -> String {
-    String::from(
-        "This game has none of the science packs this research names, so it takes no science pack at all. The reason is in the log.",
-    )
+pub(crate) fn packless_note() -> Said {
+    say(RESEARCH_PACKLESS, &[])
 }
+
+pub(crate) const RESEARCH_PACKLESS: Phrase = Phrase {
+    id: "note-packless",
+    text: "This game has none of the science packs this research names, so it takes no science pack at all. The reason is in the log.",
+};
 
 /// [`packless_note`] one prototype kind over: a RECIPE whose every declared
 /// entry was put to the game and dropped, so what is emitted is a recipe with
@@ -2424,11 +2456,17 @@ pub(crate) fn packless_note() -> String {
 /// the walk asked the game about are in the ERROR line, where an author reading
 /// a log can use them, and a player hovering a recipe cannot act on a list of
 /// prototype names their mod set does not have.
-pub(crate) fn ingredientless_note() -> String {
-    String::from(
-        "This game has none of the ingredients this recipe names, so it costs nothing to craft. The reason is in the log.",
-    )
+pub(crate) fn ingredientless_note() -> Said {
+    say(RECIPE_EMPTIED, &[])
 }
+
+pub(crate) const RECIPE_EMPTIED: Phrase = Phrase {
+    id: "note-ingredientless",
+    text: concat!(
+        "This game has none of the ingredients this recipe names, so it costs nothing to craft. The reason is in the log. ",
+        recipe_change_sentence!()
+    ),
+};
 
 /// What a technology whose copied cost could not be decoded carries when there
 /// IS a declared cost behind it. It is not [`packless_source_note`], because
@@ -2443,12 +2481,14 @@ pub(crate) fn ingredientless_note() -> String {
 /// false in a tooltip. What the walk knows, and all it knows, is that the
 /// copied cost did not price this research. The ERROR line beside it
 /// (`unreadable_source_line`) keeps the author's wording and is unchanged.
-pub(crate) fn unreadable_source_note(source: &str) -> String {
-    format!(
-        "The {} cost this research copies cannot be read in this game, so that cost was not used to price this research. The reason is in the log.",
-        source
-    )
+pub(crate) fn unreadable_source_note(source: &str) -> Said {
+    say(SOURCE_UNREADABLE, &[source])
 }
+
+pub(crate) const SOURCE_UNREADABLE: Phrase = Phrase {
+    id: "note-source-unreadable",
+    text: "The __1__ cost this research copies cannot be read in this game, so that cost was not used to price this research. The reason is in the log.",
+};
 
 /// [`unreadable_source_note`]'s twin for the arm with NOTHING declared behind
 /// it: a `cost_of` whose copied pack list this library cannot decode is emitted
@@ -2462,12 +2502,14 @@ pub(crate) fn unreadable_source_note(source: &str) -> String {
 /// decoded, so the library never asked the game about any pack and does not
 /// know that. What it does know is that it could not read the cost it was told
 /// to copy, and that is what the sentence says.
-pub(crate) fn unreadable_copy_note(source: &str) -> String {
-    format!(
-        "The {} cost this research copies cannot be read in this game, so it takes no science pack at all. The reason is in the log.",
-        source
-    )
+pub(crate) fn unreadable_copy_note(source: &str) -> Said {
+    say(COPY_UNREADABLE, &[source])
 }
+
+pub(crate) const COPY_UNREADABLE: Phrase = Phrase {
+    id: "note-copy-unreadable",
+    text: "The __1__ cost this research copies cannot be read in this game, so it takes no science pack at all. The reason is in the log.",
+};
 
 /// `copied_cost_note` is what a `cost_of_tech` technology carries when the
 /// technology it takes its cost from carries a note of its own.
@@ -2485,30 +2527,53 @@ pub(crate) fn unreadable_copy_note(source: &str) -> String {
 ///
 /// IT IS NOT MARKED A PLAYER'S FALLBACK in the composer table: it names no
 /// field to go and fix, and the note it points at does where there is one.
-pub(crate) fn copied_cost_note(source: &str) -> String {
-    format!(
-        "This research costs what {} costs, and the description of that research says what happened to its cost in this game.",
-        source
-    )
+pub(crate) fn copied_cost_note(source: &str) -> Said {
+    say(COST_COPIED, &[source])
 }
+
+pub(crate) const COST_COPIED: Phrase = Phrase {
+    id: "note-cost-copied",
+    text: "This research costs what __1__ costs, and the description of that research says what happened to its cost in this game.",
+};
 
 /// `clamped_item_note` and `clamped_fluid_note` are one degradation with two
 /// ceilings, and they are two sentences because "what one slot holds" is true
 /// of an item stack and false of a fluid. The numbers are spelled here rather
-/// than formatted, for the reason `merged_opening`'s own comment gives.
-pub(crate) fn clamped_item_note(name: &str) -> String {
-    format!(
-        "Two ingredients resolved onto {} and the total was above what one slot holds, so it was capped at {}. The reason is in the log.",
-        name, MAX_ITEM_AMOUNT
-    )
+/// than formatted, for the reason `merged_opening`'s own comment gives, and each
+/// rides in a slot, so a translation cannot carry a ceiling this library has
+/// moved.
+///
+/// AN ITEM'S NOTE IS TWO SENTENCES TOO, because `merge_ingredient` and
+/// `merge_pack` both write it: a recipe whose list moved empties an assembling
+/// machine and a research empties nothing. A fluid is only ever a recipe's.
+pub(crate) fn clamped_item_note(name: &str, destroys_inputs: bool) -> Said {
+    let most = MAX_ITEM_AMOUNT.to_string();
+    if destroys_inputs {
+        return say(RECIPE_AMOUNT_CAPPED, &[name, &most]);
+    }
+    say(RESEARCH_AMOUNT_CAPPED, &[name, &most])
 }
 
-pub(crate) fn clamped_fluid_note(name: &str) -> String {
-    format!(
-        "Two ingredients resolved onto {} and the total was above the largest amount the game can hold, so it was capped at 1e301. The reason is in the log.",
-        name
-    )
+pub(crate) const RECIPE_AMOUNT_CAPPED: Phrase = Phrase {
+    id: "note-amount-capped-recipe",
+    text: concat!(amount_capped_text!(), " ", recipe_change_sentence!()),
+};
+pub(crate) const RESEARCH_AMOUNT_CAPPED: Phrase = Phrase {
+    id: "note-amount-capped-research",
+    text: amount_capped_text!(),
+};
+
+pub(crate) fn clamped_fluid_note(name: &str) -> Said {
+    say(RECIPE_FLUID_CAPPED, &[name, "1e301"])
 }
+
+pub(crate) const RECIPE_FLUID_CAPPED: Phrase = Phrase {
+    id: "note-fluid-capped",
+    text: concat!(
+        "Two ingredients resolved onto __1__ and the total was above the largest amount the game can hold, so it was capped at __2__. The reason is in the log. ",
+        recipe_change_sentence!()
+    ),
+};
 
 /// The one sentence a stored value that is not text is answered with, built in
 /// ONE place: two spellings of one sentence is exactly the drift the corpus
@@ -2717,11 +2782,12 @@ fn item_proto(prefix: &str, it: &ItemDecl) -> Value {
     ];
     append_localised(
         &mut pairs,
+        prefix,
         "item",
         &it.emitted_name(prefix),
         &it.spec.display_name,
         &it.spec.description,
-        "",
+        &Said::default(),
     );
     if !it.spec.icon.is_empty() {
         pairs.push(kv("icon", Value::string(&it.spec.icon)));
@@ -2773,7 +2839,7 @@ fn recipe_proto(
     ings: &[ResolvedIngredient],
     ct: &CraftTime,
     unlocked: bool,
-    note: &str,
+    note: &Said,
 ) -> Value {
     let mut pairs = vec![
         kv("type", Value::string("recipe")),
@@ -2781,6 +2847,7 @@ fn recipe_proto(
     ];
     append_localised(
         &mut pairs,
+        prefix,
         "recipe",
         &r.emitted_name(prefix),
         &r.spec.display_name,
@@ -2856,7 +2923,7 @@ fn tech_proto(
     w: &dyn World,
     t: &TechDecl,
     rt: &ResolvedTech,
-    note: &str,
+    note: &Said,
 ) -> Value {
     let mut pairs = vec![
         kv("type", Value::string("technology")),
@@ -2864,6 +2931,7 @@ fn tech_proto(
     ];
     append_localised(
         &mut pairs,
+        prefix,
         "technology",
         &t.emitted_name(prefix),
         &t.spec.display_name,
@@ -2995,52 +3063,63 @@ fn tech_unit(t: &TechDecl, rt: &ResolvedTech) -> Value {
 ///
 /// EVERY PARAMETER IS CHUNKED AND THE WHOLE IS GROUPED, because the engine
 /// polices ONE STRING ELEMENT at 200 BYTES on a data-stage prototype and the
-/// three notes a RECIPE can carry reach 229, 229 and 246 bytes before any name
-/// goes into them: before the splitter, no consumer on any mod name could bind
-/// a text setting to a recipe's ingredient list and have the resulting fallback
-/// load at all. Each figure is a sentence of its own plus one space plus the
-/// 100 bytes of `RECIPE_CHANGE_SENTENCE`: 128 + 1 + 100 for [`fallback_note`],
-/// 128 + 1 + 100 for [`clamped_item_note`] and 145 + 1 + 100 for
-/// [`clamped_fluid_note`].
+/// four notes a RECIPE can carry reach 229, 229, 246 and 213 bytes before any
+/// name goes into them: before the splitter, no consumer on any mod name could
+/// bind a text setting to a recipe's ingredient list and have the resulting
+/// fallback load at all. Each figure is a sentence of its own plus one space
+/// plus the 100 bytes of `recipe_change_sentence!`: 128 + 1 + 100 for
+/// [`fallback_note`], 128 + 1 + 100 for [`clamped_item_note`], 145 + 1 + 100 for
+/// [`clamped_fluid_note`] and 112 + 1 + 100 for [`ingredientless_note`].
 ///
-/// THE TAIL IS WHAT MOVED AND NOT WHAT CARRIES IT, which is
-/// [`with_destruction`]'s whole rule and is why those three are MAXIMA rather
-/// than fixed widths. A recipe whose CRAFTING TIME fell back takes
-/// [`fallback_note`] with `destroys_inputs` false (the crafting-time arm of
-/// `resolve` above), so its note is the bare 128 bytes and no tail at all: an
-/// ingredient list that did not move empties no assembling machine.
-/// `fallback_note_shape` pins both halves of that.
+/// THE CLOSING SENTENCE IS ABOUT WHAT MOVED AND NOT ABOUT WHAT CARRIES IT, which
+/// is why the first of those is a MAXIMUM rather than a fixed width. A recipe
+/// whose CRAFTING TIME fell back takes [`fallback_note`] with `destroys_inputs`
+/// false (the crafting-time arm of `resolve` above), so its note is the bare 128
+/// bytes and no closing sentence at all: an ingredient list that did not move
+/// empties no assembling machine. `fallback_note_shape` pins both halves of
+/// that.
 ///
-/// A TECHNOLOGY's notes never take the tail, because a research costs no
-/// assembling machine anything, and the longest of them before a name goes in
-/// is [`unpriced_source_note`]'s 168, which takes no name at all and so is one
+/// A TECHNOLOGY's notes never take it, because a research costs no assembling
+/// machine anything, and the longest of them before a name goes in is
+/// [`unpriced_source_note`]'s 168, which takes no name at all and so is one
 /// element on every mod set; it is chunked all the same, because nothing here
 /// decides per sentence. See `LOCALISED_CHUNK_BUDGET` and `chunk_localised` for
 /// the measurement and for the properties the split has by construction.
 ///
-/// THE DESCRIPTION AND THE NOTE ARE CHUNKED SEPARATELY, so the newline stays at
-/// the head of the note's first chunk; a short description with a short note is
-/// two parameters and keeps the shape it always had.
+/// THE DESCRIPTION AND THE NOTE ARE CHUNKED SEPARATELY, and the note's chunks
+/// sit INSIDE its own wrapper as the English alternative, so the newline stays
+/// at the head of the note's first chunk and a note is ONE parameter whatever
+/// its length: [`Said::on_prototype`] is where, and where the one case that is
+/// more than one parameter (a mod name too long for the key) is answered.
 ///
 /// THE GROUPING HELPER RATHER THAN THE FLAT ONE, because the parameter count
-/// here is UNBOUNDED: a consumer's `description` is unbounded, and a long one
-/// is as many chunks as it takes. `localised_group` answers the other measured
+/// here is UNBOUNDED: a consumer's `description` is unbounded, and a long one is
+/// as many chunks as it takes. `localised_group` answers the other measured
 /// ceiling (20 PARAMETERS PER TABLE and 20 LEVELS OF NESTING DEPTH, measured on
 /// 2.0.77: the 21st of either refuses the load by name, and a description
 /// holding 421 tables at depth 3 loads, so there is no global table budget) by
 /// keeping the first nineteen parameters and handing the rest to a nested group
-/// in the twentieth slot. That is 19*(d-1)+20 parameters at depth d, so 381
-/// chunks at the measured depth ceiling of 20, which is 68,580 bytes of one
-/// description at 180 bytes a chunk. Past that it is a consumer's own declared
-/// description that refuses, and it refuses on DEPTH rather than on the element
-/// rule.
-fn append_localised(
+/// in the twentieth slot. That is 19*(d-1)+20 parameters at d tables deep, and a
+/// chunk inside the deepest table is a level of its own, so the tables run to
+/// nineteen and a description to 362 chunks, which is 65,160 bytes at 180 bytes
+/// a chunk. Past that it is a consumer's own declared description that refuses,
+/// and it refuses on DEPTH rather than on the element rule.
+///
+/// BESIDE A NOTE THE CEILING COMES FOUR TABLES SOONER, because the note is the
+/// last parameter and so stands in the deepest group, and it is four tables deep
+/// itself where its value is long enough to be chunked: the wrapper, the group
+/// holding the line break, the key, and the value's own group. That leaves 285
+/// chunks, or 51,300 bytes.
+/// `a_description_beside_a_note_stays_inside_the_depth_ceiling` holds both
+/// numbers and says how they were measured.
+pub(crate) fn append_localised(
     pairs: &mut Vec<(String, Value)>,
+    prefix: &str,
     kind: &str,
     name: &str,
     display_name: &str,
     description: &str,
-    note: &str,
+    note: &Said,
 ) {
     if !display_name.is_empty() {
         pairs.push(kv("localised_name", localised(display_name)));
@@ -3048,7 +3127,7 @@ fn append_localised(
     match (description.is_empty(), note.is_empty()) {
         (false, false) => {
             let mut params = localised_chunks(description);
-            params.extend(localised_chunks(&format!("\n{}", note)));
+            params.extend(note.on_prototype(prefix, "\n"));
             pairs.push(kv("localised_description", localised_group(&params)));
         }
         (false, true) => pairs.push(kv("localised_description", localised(description))),
@@ -3060,7 +3139,7 @@ fn append_localised(
             if let Some(reference) = description_ref(kind, name) {
                 params.push(reference);
             }
-            params.extend(localised_chunks(note));
+            params.extend(note.on_prototype(prefix, ""));
             pairs.push(kv("localised_description", localised_group(&params)));
         }
         (true, true) => {}
@@ -3853,9 +3932,9 @@ impl Lib {
                 dropdown.as_str(),
                 chosen.as_str(),
                 source.as_str(),
-                note.as_str(),
+                note.clone(),
             ),
-            CostTier::None => (None, "", "", "", ""),
+            CostTier::None => (None, "", "", "", Said::default()),
         };
         if has_tier && !count_set && !seconds_set && typed.is_none() {
             return None;
@@ -4263,7 +4342,7 @@ fn merge_ingredient(
                 let mut sum = a.saturating_add(b);
                 if sum > MAX_ITEM_AMOUNT {
                     res.logs.push(merged_item_clamp(subject, &name, a, b));
-                    res.note_on(tgt, with_destruction(clamped_item_note(&name), true));
+                    res.note_on(tgt, clamped_item_note(&name, true));
                     sum = MAX_ITEM_AMOUNT;
                 }
                 e.amount = Amount::Item(sum);
@@ -4285,7 +4364,7 @@ fn merge_ingredient(
                 // ceiling the engine itself takes.
                 if sum > MAX_FLUID_AMOUNT {
                     res.logs.push(merged_fluid_clamp(subject, &name, from));
-                    res.note_on(tgt, with_destruction(clamped_fluid_note(&name), true));
+                    res.note_on(tgt, clamped_fluid_note(&name));
                     sum = MAX_FLUID_AMOUNT;
                 }
                 e.amount = Amount::Fluid(sum);
@@ -4332,7 +4411,7 @@ fn merge_pack(
         if sum > MAX_ITEM_AMOUNT {
             res.logs
                 .push(merged_item_clamp(subject, &p.name, e.amount, p.amount));
-            res.note_on(tgt, clamped_item_note(&p.name));
+            res.note_on(tgt, clamped_item_note(&p.name, false));
             sum = MAX_ITEM_AMOUNT;
         }
         e.amount = sum;
@@ -4761,12 +4840,14 @@ pub(crate) fn cycle_prereq_line(tech: &str, name: &str, path: &[String]) -> Stri
     )
 }
 
-pub(crate) fn cycle_prereq_note(name: &str) -> String {
-    format!(
-        "Requiring {} would loop this game's technology tree, so this research was left without that prerequisite. The reason is in the log.",
-        name
-    )
+pub(crate) fn cycle_prereq_note(name: &str) -> Said {
+    say(PREREQUISITE_DROPPED, &[name])
 }
+
+pub(crate) const PREREQUISITE_DROPPED: Phrase = Phrase {
+    id: "note-prerequisite-dropped",
+    text: "Requiring __1__ would loop this game's technology tree, so this research was left without that prerequisite. The reason is in the log.",
+};
 
 pub(crate) fn cycle_splice_line(tech: &str, before: &str, path: &[String]) -> String {
     format!(
@@ -4778,12 +4859,14 @@ pub(crate) fn cycle_splice_line(tech: &str, before: &str, path: &[String]) -> St
     )
 }
 
-pub(crate) fn cycle_splice_note(before: &str) -> String {
-    format!(
-        "Making this research a prerequisite of {} would loop this game's technology tree, so it was left out of it. The reason is in the log.",
-        before
-    )
+pub(crate) fn cycle_splice_note(before: &str) -> Said {
+    say(SPLICE_DROPPED, &[before])
 }
+
+pub(crate) const SPLICE_DROPPED: Phrase = Phrase {
+    id: "note-splice-dropped",
+    text: "Making this research a prerequisite of __1__ would loop this game's technology tree, so it was left out of it. The reason is in the log.",
+};
 
 /// What a technology priced in no science pack at all logs, naming every rung
 /// the walk asked the game about.

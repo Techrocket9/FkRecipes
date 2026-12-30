@@ -38,23 +38,24 @@ import (
 // that asked it for the sentence would move with any edit to either. These
 // bytes are the contract, the Rust twin carries the same ones, and the mirror
 // compares the two transcripts.
-const (
+var (
 	// The ladder line, in each of its three vocabularies: an ingredient text
 	// setting's, a packs text setting's, and an ingredient dropdown's.
-	wantTextLadder = `, "` + "\n" +
-		`An entry your mods lack takes the mod's next name for it or is left out; two landing on one name are added, so what you craft can be shorter than shown."`
-	wantPacksLadder = `, "` + "\n" +
-		`A pack your mods lack takes the mod's next name for it or is left out; two landing on one pack are added, so the research can take fewer packs than shown."`
-	wantDropdownLadder = `, "` + "\n" +
-		`An entry your mods lack takes the mod's next name for it or is left out; two landing on one name are added, so an option can craft a shorter list than it shows."`
-	wantPacksFormat = `, "` + "\n" +
-		`Internal names, as on the default line, up to 2000 characters."`
-	wantTextFormat = `, "` + "\n" +
-		`Internal names, as on the default line, up to 2000 characters. The word none empties the list, so the recipe costs nothing to craft."`
-	wantTextFallback = `, "` + "\n" +
-		`Text this mod cannot use is set aside as though it said default; the reason is in the log or the load error."`
+	wantTextLadder = `, ` + sentenceAs("text-ladder-ingredients",
+		`An entry your mods lack takes the mod's next name for it or is left out; two landing on one name are added, so what you craft can be shorter than shown.`)
+	wantPacksLadder = `, ` + sentenceAs("text-ladder-packs",
+		`A pack your mods lack takes the mod's next name for it or is left out; two landing on one pack are added, so the research can take fewer packs than shown.`)
+	wantDropdownLadder = `, ` + sentenceAs("dropdown-ladder",
+		`An entry your mods lack takes the mod's next name for it or is left out; two landing on one name are added, so an option can craft a shorter list than it shows.`)
+	wantPacksFormat = `, ` + sentenceAs("text-format-packs",
+		`Internal names, as on the default line, up to 2000 characters.`, "2000")
+	wantTextFormat = `, ` + sentenceAs("text-format-ingredients",
+		`Internal names, as on the default line, up to 2000 characters. The word none empties the list, so the recipe costs nothing to craft.`, "2000")
+	wantTextFallback = `, ` + sentenceAs("text-set-aside",
+		`Text this mod cannot use is set aside as though it said default; the reason is in the log or the load error.`)
 	// The switch line a text setting with no dropdown beside it carries.
-	wantSwitchOwn = `, "` + "\n" + `Leave this as default and this mod's own list applies; anything else applies instead."`
+	wantSwitchOwn = `, ` + sentenceAs("text-switch-own-list",
+		`Leave this as default and this mod's own list applies; anything else applies instead.`)
 	// wantTextTail is the whole tail of the commonest shape, an INGREDIENT text
 	// setting that is the only source its recipe has, and wantPacksTail its
 	// packs twin.
@@ -62,17 +63,56 @@ const (
 	wantPacksTail = wantPacksLadder + wantPacksFormat + wantSwitchOwn + wantTextFallback
 )
 
+// wantDefault is the default line, which opens the composition under the
+// consumer's own entry.
+func wantDefault(list string) string {
+	return sentenceAs("default-line", `default: `+list, list)
+}
+
+// wantToType is the line under an ingredient preset's label. It is the one
+// sentence with a lead of its own: a line break and the two spaces that indent
+// it under the label.
+func wantToType(list string) string {
+	return sentenceLed("\n  ", "preset-to-type", `"`+"\n"+`  to type: `+list+`"`, `"`+list+`"`)
+}
+
+// wantCostPreset is one cost preset's line, whose two values are localised
+// strings of their own: the option's label and the technology's name.
+func wantCostPreset(setting, value, source string) string {
+	label := `["?", ["string-mod-setting.` + setting + `-` + value + `"], "` + value + `"]`
+	if source == "" {
+		return sentenceLed("\n", "preset-fallback-cost",
+			`["", "`+"\n"+`", `+label+`, ": the fallback cost"]`, label)
+	}
+	tech := `["?", ["technology-name.` + source + `"], "` + source + `"]`
+	return sentenceLed("\n", "preset-cost",
+		`["", "`+"\n"+`", `+label+`, ": cost of ", `+tech+`]`, label, tech)
+}
+
+// wantRange is a research number's line with no dropdown beside it.
+func wantRange(lowest, highest string) string {
+	return sentenceAs("number-range", `A whole number from `+lowest+` to `+highest+`.`, lowest, highest)
+}
+
+// wantNumberSwitch is the same field's line beside a dropdown.
+func wantNumberSwitch(where, highest string) string {
+	return sentenceAs("number-switch-"+where, `Leave this at 0 and the option chosen `+where+
+		` supplies the number; otherwise a whole number up to `+highest+`.`, highest)
+}
+
 // wantSwitchBy is the switch line a text setting beside a dropdown carries, and
-// where says which way the settings screen sorts the two.
+// where says which way the settings screen sorts the two. TWO SENTENCES AND NOT
+// ONE WITH A WORD IN IT: "above" is not a value a translator can place, so each
+// direction has a key of its own.
 func wantSwitchBy(where string) string {
-	return `, "` + "\n" + `Leave this as default and the option chosen ` + where +
-		` decides; anything else applies instead."`
+	return `, ` + sentenceAs("text-switch-"+where, `Leave this as default and the option chosen `+where+
+		` decides; anything else applies instead.`)
 }
 
 // wantDropdownSwitch is the sentence appended to a dropdown that has a text
 // setting beside it.
 func wantDropdownSwitch(where string) string {
-	return `, "` + "\n" + `The setting ` + where + ` applies instead while it does not say default."`
+	return `, ` + sentenceAs("dropdown-switch-"+where, `The setting `+where+` applies instead while it does not say default.`)
 }
 
 // customWorld is baseWorld plus the two names the customizer's fixtures reach
@@ -107,7 +147,7 @@ func TestPlanSettingsEmitsATextSetting(t *testing.T) {
 		`extend {type="string-setting", name="steelworks-rivet-ingredients", setting_type="startup",` +
 			` default_value="default", order="aa", auto_trim=true,` +
 			` localised_description=["", ["?", ["mod-setting-description.steelworks-rivet-ingredients"], "steelworks-rivet-ingredients"],` +
-			` "` + "\n" + `default: 2 tungsten-plate, 4 steelworks-steel-rivet"` + wantTextTail + `]}`,
+			` ` + wantDefault("2 tungsten-plate, 4 steelworks-steel-rivet") + wantTextTail + `]}`,
 	})
 }
 
@@ -135,15 +175,15 @@ func TestPlanSettingsEmitsAPacksSettingAndAnEmptyList(t *testing.T) {
 	assertLines(t, transcript(ops), []string{
 		`extend {type="string-setting", name="steelworks-axe-ingredients", setting_type="startup",` +
 			` default_value="default", order="aa", auto_trim=true,` +
-			` localised_description=["", ["?", ["mod-setting-description.steelworks-axe-ingredients"], "steelworks-axe-ingredients"], "` + "\n" + `default: none"` + wantTextTail + `]}`,
+			` localised_description=["", ["?", ["mod-setting-description.steelworks-axe-ingredients"], "steelworks-axe-ingredients"], ` + wantDefault("none") + wantTextTail + `]}`,
 		`extend {type="string-setting", name="steelworks-axe-packs", setting_type="startup",` +
 			` default_value="default", order="ab", auto_trim=true,` +
 			` localised_description=["", ["?", ["mod-setting-description.steelworks-axe-packs"], "steelworks-axe-packs"],` +
-			` "` + "\n" + `default: 1 automation-science-pack, 2 military-science-pack"` + wantPacksTail + `]}`,
+			` ` + wantDefault("1 automation-science-pack, 2 military-science-pack") + wantPacksTail + `]}`,
 		`extend {type="int-setting", name="steelworks-axe-count", setting_type="startup", default_value=20, order="ac", minimum_value=1, maximum_value=100000,` +
-			` localised_description=["", ["?", ["mod-setting-description.steelworks-axe-count"], "steelworks-axe-count"], "` + "\n" + `A whole number from 1 to 100000."]}`,
+			` localised_description=["", ["?", ["mod-setting-description.steelworks-axe-count"], "steelworks-axe-count"], ` + wantRange("1", "100000") + `]}`,
 		`extend {type="int-setting", name="steelworks-axe-seconds", setting_type="startup", default_value=10, order="ad", minimum_value=1, maximum_value=600,` +
-			` localised_description=["", ["?", ["mod-setting-description.steelworks-axe-seconds"], "steelworks-axe-seconds"], "` + "\n" + `A whole number from 1 to 600."]}`,
+			` localised_description=["", ["?", ["mod-setting-description.steelworks-axe-seconds"], "steelworks-axe-seconds"], ` + wantRange("1", "600") + `]}`,
 	})
 }
 
@@ -163,7 +203,7 @@ func TestPlanSettingsEmitsALegacyTextSetting(t *testing.T) {
 	assertLines(t, transcript(ops), []string{
 		`extend {type="string-setting", name="bbb-part-ingredients", setting_type="startup",` +
 			` default_value="default", order="c", auto_trim=true,` +
-			` localised_description=["", ["?", ["mod-setting-description.bbb-part-ingredients"], "bbb-part-ingredients"], "` + "\n" + `default: 3 steel-plate"` + wantTextTail + `]}`,
+			` localised_description=["", ["?", ["mod-setting-description.bbb-part-ingredients"], "bbb-part-ingredients"], ` + wantDefault("3 steel-plate") + wantTextTail + `]}`,
 	})
 }
 
@@ -194,12 +234,12 @@ func TestPlanSettingsComposesADropdownDescription(t *testing.T) {
 		`extend {type="string-setting", name="steelworks-quench-medium", setting_type="startup",` +
 			` default_value="water", order="aa", allowed_values=["water", "oil"],` +
 			` localised_description=["", ["?", ["mod-setting-description.steelworks-quench-medium"], "steelworks-quench-medium"],` +
-			` ["", "` + "\n" + `", ["?", ["string-mod-setting.steelworks-quench-medium-water"], "water"], "` + "\n" + `  to type: 2 steel-plate, 10 [fluid=water]"],` +
-			` ["", "` + "\n" + `", ["?", ["string-mod-setting.steelworks-quench-medium-oil"], "oil"], "` + "\n" + `  to type: 2 steel-plate, 0.5 [fluid=lubricant]"]` +
+			` ["", "` + "\n" + `", ["?", ["string-mod-setting.steelworks-quench-medium-water"], "water"], ` + wantToType("2 steel-plate, 10 [fluid=water]") + `],` +
+			` ["", "` + "\n" + `", ["?", ["string-mod-setting.steelworks-quench-medium-oil"], "oil"], ` + wantToType("2 steel-plate, 0.5 [fluid=lubricant]") + `]` +
 			wantDropdownLadder + wantDropdownSwitch("below") + `]}`,
 		`extend {type="string-setting", name="steelworks-quench-ingredients", setting_type="startup",` +
 			` default_value="default", order="ab", auto_trim=true,` +
-			` localised_description=["", ["?", ["mod-setting-description.steelworks-quench-ingredients"], "steelworks-quench-ingredients"], "` + "\n" + `default: 2 steel-plate"` +
+			` localised_description=["", ["?", ["mod-setting-description.steelworks-quench-ingredients"], "steelworks-quench-ingredients"], ` + wantDefault("2 steel-plate") +
 			wantTextFormat + wantSwitchBy("above") + wantTextFallback + `]}`,
 	})
 }
@@ -245,10 +285,9 @@ func TestPlanSettingsComposesACostDropdownDescription(t *testing.T) {
 	if !ok {
 		t.Fatalf("the dropdown carries no composed description")
 	}
-	want := `["", ["?", ["mod-setting-description.steelworks-tips-tier"], "steelworks-tips-tier"],` +
-		` ["", "` + "\n" + `", ["?", ["string-mod-setting.steelworks-tips-tier-projectile"], "projectile"], ": cost of ", ["?", ["technology-name.mining-productivity-4"], "mining-productivity-4"]],` +
-		` ["", "` + "\n" + `", ["?", ["string-mod-setting.steelworks-tips-tier-none"], "none"], ": the fallback cost"], "` + "\n" +
-		`The setting below applies instead while it does not say default."]`
+	want := `["", ["?", ["mod-setting-description.steelworks-tips-tier"], "steelworks-tips-tier"], ` +
+		wantCostPreset("steelworks-tips-tier", "projectile", "mining-productivity-4") + `, ` +
+		wantCostPreset("steelworks-tips-tier", "none", "") + wantDropdownSwitch("below") + `]`
 	if renderValue(got) != want {
 		t.Errorf("\n got: %s\nwant: %s", renderValue(got), want)
 	}
@@ -256,8 +295,8 @@ func TestPlanSettingsComposesACostDropdownDescription(t *testing.T) {
 
 // THE TWO SWITCH LINES FOLLOW THE EMITTED ORDER, NOT THE DECLARATION ORDER.
 //
-// EVERY OTHER FIXTURE IN THIS FILE DECLARES THE DROPDOWN FIRST, so relativeOrder
-// answers "above" on the text side and "below" on the dropdown side in all of
+// EVERY OTHER FIXTURE IN THIS FILE DECLARES THE DROPDOWN FIRST, so sitsAbove
+// answers yes on the text side and "below" on the dropdown side in all of
 // them, and a pair of hard-coded constants would pass every one. This is the
 // other half of its domain, and the words it produces here appear nowhere else
 // in the repository: a LEGACY dropdown carrying the consumer's own order "z"
@@ -287,89 +326,135 @@ func TestTheSwitchLinesFollowTheEmittedOrder(t *testing.T) {
 	assertLines(t, transcript(ops), []string{
 		`extend {type="string-setting", name="steelworks-quench-ingredients", setting_type="startup",` +
 			` default_value="default", order="aa", auto_trim=true,` +
-			` localised_description=["", ["?", ["mod-setting-description.steelworks-quench-ingredients"], "steelworks-quench-ingredients"], "` + "\n" +
-			`default: 2 steel-plate"` + wantTextFormat + wantSwitchBy("below") + wantTextFallback + `]}`,
+			` localised_description=["", ["?", ["mod-setting-description.steelworks-quench-ingredients"], "steelworks-quench-ingredients"], ` + wantDefault("2 steel-plate") + wantTextFormat + wantSwitchBy("below") + wantTextFallback + `]}`,
 		`extend {type="string-setting", name="steelworks-quench-medium", setting_type="startup",` +
 			` default_value="water", order="z", allowed_values=["water", "oil"],` +
 			` localised_description=["", ["?", ["mod-setting-description.steelworks-quench-medium"], "steelworks-quench-medium"],` +
-			` ["", "` + "\n" + `", ["?", ["string-mod-setting.steelworks-quench-medium-water"], "water"], "` + "\n" +
-			`  to type: 2 steel-plate"],` +
-			` ["", "` + "\n" + `", ["?", ["string-mod-setting.steelworks-quench-medium-oil"], "oil"], "` + "\n" +
-			`  to type: 3 steel-plate"]` + wantDropdownLadder + wantDropdownSwitch("above") + `]}`,
+			` ["", "` + "\n" + `", ["?", ["string-mod-setting.steelworks-quench-medium-water"], "water"], ` + wantToType("2 steel-plate") + `],` +
+			` ["", "` + "\n" + `", ["?", ["string-mod-setting.steelworks-quench-medium-oil"], "oil"], ` + wantToType("3 steel-plate") + `]` + wantDropdownLadder + wantDropdownSwitch("above") + `]}`,
 	})
 }
 
-// deepestTable is how far down the deepest TABLE sits, counting the value
-// handed in as level one. Tables are what the engine counts against its
-// twenty-level ceiling; a string is not a level.
+// deepestLevel is how far down the composition goes as the ENGINE counts it,
+// the value handed in being level one and twenty being the most it takes.
 //
-// IT IS THE GO TWIN OF rust/src/tests/customize.rs's deepest_table, and the two
+// A PARAMETER IS A LEVEL AND A TABLE'S FIRST ELEMENT IS NOT. That is what the
+// probes say together, on 2.1.28 with --dump-prototype-locale: nineteen
+// concatenating tables around one string load and twenty do not, and the two
+// dropdown shapes below load at 284 presets and refuse at 285 with "Too deep
+// recursion", which is this count reaching twenty and passing it.
+//
+// IT IS THE GO TWIN OF rust/src/tests/customize.rs's deepest_level, and the two
 // exist because the wrapper's whole measured cost is ONE LEVEL and nothing
 // else: a count of parameters cannot see it, and a golden can only see it where
 // somebody wrote the shape out.
-func deepestTable(v Value, depth int) int {
-	if v.Kind != KindArr {
-		return 0
-	}
+func deepestLevel(v Value, depth int) int {
 	deepest := depth
-	for _, item := range v.Arr {
-		if d := deepestTable(item, depth+1); d > deepest {
+	if v.Kind != KindArr {
+		return deepest
+	}
+	for i, item := range v.Arr {
+		if i == 0 {
+			continue
+		}
+		if d := deepestLevel(item, depth+1); d > deepest {
 			deepest = d
 		}
 	}
 	return deepest
 }
 
-// PAST NINETEEN PRESETS THE COMPOSITION STILL NESTS, AND THE NEW LINE IS WHAT
-// IT NESTS. A preset line is ONE parameter of the group above it however many
-// tables sit inside it, so the five-parameter cost line does not eat into the
-// ceiling and the flat-then-nested shape is exactly the one a four-parameter
-// line produced. The technology-name table rides BESIDE the label, at the same
-// level, so a flat cost description is FOUR table levels deep: the description,
-// the preset line, the localeRef wrapper around the technology name and the key
-// table inside it. The fourth is the one level every localeRef spends, against
-// twenty the engine takes.
-func TestCostDropdownDescriptionNestsPastNineteenPresets(t *testing.T) {
-	composed := func(presets int) Value {
-		t.Helper()
-		values := make([]string, 0, presets+1)
-		choices := make([]CostChoice, 0, presets)
-		for i := 0; i < presets; i++ {
-			v := "tier" + strconv.Itoa(i)
-			values = append(values, v)
-			choices = append(choices, CostChoice{Value: v, Sources: []string{"source" + strconv.Itoa(i)}})
-		}
+// maxLocalisedLevels is the engine's other ceiling, beside the twenty
+// parameters a table takes.
+const maxLocalisedLevels = 20
 
-		lib := New()
-		tier := lib.DropdownSettingNeedingLocale("tips-tier", values[0], values)
-		packs := lib.PacksSetting("tips-packs", []Pack{{Name: "automation-science-pack", Amount: 1}})
-		count := lib.IntSetting("tips-count", 0, Between(0, 100000))
-		seconds := lib.IntSetting("tips-seconds", 0, Between(0, 600))
-		lib.Technology("hardened-tips", TechSpec{
-			CostBy: &CostChoices{
-				Setting:  tier,
-				Choices:  choices,
-				Fallback: UnitSpec{Count: 200, Seconds: 30, Packs: []Pack{{Name: "automation-science-pack", Amount: 1}}},
-			},
-			CostFrom: &CustomCost{Packs: packs, Count: count, Seconds: seconds},
-		})
-
-		ops, err := lib.PlanSettings(settingsWorld())
-		assertNoError(t, err)
-		v, ok := field(ops[0].Proto, "localised_description")
-		if !ok {
-			t.Fatalf("the dropdown carries no composed description")
-		}
-		return v
+// costDropdownDescription and ingredientDropdownDescription are the two
+// composed dropdown descriptions at a preset count of the caller's choosing.
+func costDropdownDescription(t *testing.T, presets int) Value {
+	t.Helper()
+	values := make([]string, 0, presets)
+	choices := make([]CostChoice, 0, presets)
+	for i := 0; i < presets; i++ {
+		v := "tier" + strconv.Itoa(i)
+		values = append(values, v)
+		choices = append(choices, CostChoice{Value: v, Sources: []string{"source" + strconv.Itoa(i)}})
 	}
 
+	lib := New()
+	tier := lib.DropdownSettingNeedingLocale("tips-tier", values[0], values)
+	packs := lib.PacksSetting("tips-packs", []Pack{{Name: "automation-science-pack", Amount: 1}})
+	count := lib.IntSetting("tips-count", 0, Between(0, 100000))
+	seconds := lib.IntSetting("tips-seconds", 0, Between(0, 600))
+	lib.Technology("hardened-tips", TechSpec{
+		CostBy: &CostChoices{
+			Setting:  tier,
+			Choices:  choices,
+			Fallback: UnitSpec{Count: 200, Seconds: 30, Packs: []Pack{{Name: "automation-science-pack", Amount: 1}}},
+		},
+		CostFrom: &CustomCost{Packs: packs, Count: count, Seconds: seconds},
+	})
+	return firstDescription(t, lib)
+}
+
+func ingredientDropdownDescription(t *testing.T, presets int) Value {
+	t.Helper()
+	values := make([]string, 0, presets)
+	choices := make([]IngredientChoice, 0, presets)
+	for i := 0; i < presets; i++ {
+		v := "p" + strconv.Itoa(i)
+		values = append(values, v)
+		choices = append(choices, IngredientChoice{
+			Value:       v,
+			Ingredients: []Ingredient{IngredientNamed(1, "iron-plate")},
+		})
+	}
+
+	lib := New()
+	tier := lib.DropdownSettingNeedingLocale("tier", values[0], values)
+	plate := lib.Item("hardened-steel-plate", ItemSpec{})
+	parts := lib.IngredientsSetting("parts", []Ingredient{IngredientNamed(1, "iron-plate")})
+	lib.Recipe(plate, RecipeSpec{
+		IngredientsBy:   &IngredientChoices{Setting: tier, Choices: choices},
+		IngredientsFrom: parts,
+	})
+	return firstDescription(t, lib)
+}
+
+func firstDescription(t *testing.T, lib *Lib) Value {
+	t.Helper()
+	ops, err := lib.PlanSettings(settingsWorld())
+	assertNoError(t, err)
+	v, ok := field(ops[0].Proto, "localised_description")
+	if !ok {
+		t.Fatalf("the dropdown carries no composed description")
+	}
+	return v
+}
+
+// PAST EIGHTEEN PRESETS THE COMPOSITION NESTS, AND A PRESET LINE IS WHAT IT
+// NESTS. A preset line is ONE parameter of the group above it however many
+// tables sit inside it, so a line that became a translatable sentence with a
+// fallback beside it moved no fill point at all.
+//
+// WHAT IT DID MOVE IS THE DEPTH. A flat cost description is SIX levels deep:
+// the description, the alternatives wrapper around the line, the group that
+// holds the line break, the key with its values, the wrapper around a value,
+// and the value's own key. It was four before the line had a key.
+func TestCostDropdownDescriptionNestsPastEighteenPresets(t *testing.T) {
 	// Two presets, so nothing nests, and the depth is the shape's own.
-	if d := deepestTable(composed(2), 1); d != 4 {
-		t.Errorf("a flat cost description is %d tables deep, want 4", d)
+	if d := deepestLevel(costDropdownDescription(t, 2), 1); d != 6 {
+		t.Errorf("a flat cost description is %d levels deep, want 6", d)
+	}
+
+	// EIGHTEEN IS THE FILL POINT: the key, eighteen presets and the switch line
+	// are the twenty parameters one table takes.
+	flat := costDropdownDescription(t, 18)
+	if len(flat.Arr) != maxLocalisedParams+1 || !saysAs(flat.Arr[maxLocalisedParams], dropdownSwitchLine(false)) {
+		t.Errorf("eighteen presets did not stay flat: %s", renderValue(flat))
 	}
 
 	const presets = 21
-	got := composed(presets)
+	got := costDropdownDescription(t, presets)
 	// Twenty-three parameters (the key, twenty-one presets and the switch
 	// line), so nineteen stay and the twentieth slot nests.
 	if got.Kind != KindArr || len(got.Arr) != maxLocalisedParams+1 {
@@ -378,34 +463,65 @@ func TestCostDropdownDescriptionNestsPastNineteenPresets(t *testing.T) {
 	if tail := got.Arr[maxLocalisedParams]; tail.Kind != KindArr || len(tail.Arr) != 5 {
 		t.Errorf("the last slot is %s, want a nested group of three lines and the switch line", renderValue(tail))
 	}
-	lines := 0
-	var walk func(Value, int)
-	walk = func(v Value, depth int) {
-		if v.Kind != KindArr {
-			return
-		}
-		if len(v.Arr) > maxLocalisedParams+1 {
-			t.Errorf("a level holds %d elements, want at most %d", len(v.Arr), maxLocalisedParams+1)
-		}
-		if depth > 20 {
-			t.Fatalf("the nesting is deeper than the engine takes")
-		}
-		// A preset line rather than a group: the newline in the second slot is
-		// what tells them apart, and a line is counted and not descended into.
-		if len(v.Arr) > 1 && v.Arr[1].Kind == KindStr && v.Arr[1].Str == "\n" {
-			lines++
-			if len(v.Arr) != 5 {
-				t.Errorf("a cost preset line holds %d parameters, want 5: %s", len(v.Arr), renderValue(v))
-			}
-			return
-		}
-		for _, item := range v.Arr {
-			walk(item, depth+1)
+	// EVERY LINE IS THERE, IN ORDER, WHATEVER GROUP IT LANDED IN.
+	lines := make([]Value, 0, presets)
+	for _, v := range groupedParams(got) {
+		if strings.Contains(renderValue(v), "fkrecipes.preset-cost") {
+			lines = append(lines, v)
 		}
 	}
-	walk(got, 1)
-	if lines != presets {
-		t.Errorf("the description holds %d preset lines, want %d", lines, presets)
+	if len(lines) != presets {
+		t.Fatalf("the description holds %d preset lines, want %d", len(lines), presets)
+	}
+	for i, line := range lines {
+		n := strconv.Itoa(i)
+		if want := wantCostPreset("steelworks-tips-tier", "tier"+n, "source"+n); renderValue(line) != want {
+			t.Errorf("preset line %d:\n got: %s\nwant: %s", i, renderValue(line), want)
+		}
+	}
+}
+
+// groupedParams is every parameter of a composed description with the nesting
+// taken back out, so a line is found wherever the fill put it.
+func groupedParams(v Value) []Value {
+	params := v.Arr[1:]
+	if len(params) < maxLocalisedParams {
+		return params
+	}
+	last := params[len(params)-1]
+	if last.Kind != KindArr || last.Arr[0].Str != "" || last.Arr[1].Str == "\n" {
+		return params
+	}
+	return append(append([]Value{}, params[:len(params)-1]...), groupedParams(last)...)
+}
+
+// HOW MANY PRESETS A DROPDOWN CAN HOLD, which is the depth ceiling met from
+// above: every nineteen presets past the first level cost one level more.
+//
+// 284 ON BOTH KINDS, AND BOTH ARE MEASURED: on 2.1.28 the shape this composes
+// loads at 284 and refuses the settings stage at 285 with "Too deep recursion".
+// A preset's line is five levels deep on either kind. An ingredient dropdown
+// carries a ladder line more, which costs it no level at this count and would at
+// another, so the two agree here without having to.
+//
+// WHAT IS ASSERTED IS THE COUNT EACH COMPOSITION REACHES, so a shape that grows
+// a level is a number that moves here rather than a mod that stops loading.
+func TestADropdownStaysInsideTheDepthCeilingTo284Presets(t *testing.T) {
+	for _, c := range []struct {
+		kind     string
+		composed func(*testing.T, int) Value
+	}{
+		{"cost", costDropdownDescription},
+		{"ingredient", ingredientDropdownDescription},
+	} {
+		if d := deepestLevel(c.composed(t, 284), 1); d != maxLocalisedLevels {
+			t.Errorf("a %s dropdown of 284 presets is %d levels deep, want exactly the engine's %d",
+				c.kind, d, maxLocalisedLevels)
+		}
+		if d := deepestLevel(c.composed(t, 285), 1); d <= maxLocalisedLevels {
+			t.Errorf("a %s dropdown of 285 presets is %d levels deep; the engine refuses it, so the count here is wrong",
+				c.kind, d)
+		}
 	}
 }
 
@@ -422,36 +538,7 @@ func TestCostDropdownDescriptionNestsPastNineteenPresets(t *testing.T) {
 // IT IS THE GO TWIN of rust/src/tests/customize.rs's
 // an_ingredient_description_nests_past_seventeen_presets.
 func TestIngredientDropdownDescriptionNestsPastSeventeenPresets(t *testing.T) {
-	composed := func(presets int) Value {
-		t.Helper()
-		values := make([]string, 0, presets)
-		choices := make([]IngredientChoice, 0, presets)
-		for i := 0; i < presets; i++ {
-			v := "p" + strconv.Itoa(i)
-			values = append(values, v)
-			choices = append(choices, IngredientChoice{
-				Value:       v,
-				Ingredients: []Ingredient{IngredientNamed(1, "iron-plate")},
-			})
-		}
-
-		lib := New()
-		tier := lib.DropdownSettingNeedingLocale("tier", values[0], values)
-		plate := lib.Item("hardened-steel-plate", ItemSpec{})
-		parts := lib.IngredientsSetting("parts", []Ingredient{IngredientNamed(1, "iron-plate")})
-		lib.Recipe(plate, RecipeSpec{
-			IngredientsBy:   &IngredientChoices{Setting: tier, Choices: choices},
-			IngredientsFrom: parts,
-		})
-
-		ops, err := lib.PlanSettings(settingsWorld())
-		assertNoError(t, err)
-		v, ok := field(ops[0].Proto, "localised_description")
-		if !ok {
-			t.Fatalf("the dropdown carries no composed description")
-		}
-		return v
-	}
+	composed := func(presets int) Value { return ingredientDropdownDescription(t, presets) }
 
 	// Seventeen: the key plus seventeen lines plus the ladder line plus the
 	// switch line is twenty parameters, the measured ceiling, and nothing
@@ -464,9 +551,9 @@ func TestIngredientDropdownDescriptionNestsPastSeventeenPresets(t *testing.T) {
 	// line under the last list, and the switch line last. A ladder line wedged
 	// between two presets would point at a list that is not the last one.
 	tail := flat.Arr[len(flat.Arr)-2:]
-	for i, want := range []string{dropdownLadderLine, dropdownSwitchLine("below")} {
-		if got := tail[i]; got.Kind != KindStr || got.Str != want {
-			t.Errorf("trailing parameter %d is %s, want %q", i, renderValue(got), want)
+	for i, want := range []said{say(dropdownLadderLine), dropdownSwitchLine(false)} {
+		if got := tail[i]; !saysAs(got, want) {
+			t.Errorf("trailing parameter %d is %s, want %q", i, renderValue(got), want.text(""))
 		}
 	}
 
@@ -480,10 +567,10 @@ func TestIngredientDropdownDescriptionNestsPastSeventeenPresets(t *testing.T) {
 	if group.Kind != KindArr || len(group.Arr) != 3 {
 		t.Fatalf("the nested group is %s, want the ladder line and the switch line", renderValue(group))
 	}
-	if got := group.Arr[1]; got.Kind != KindStr || got.Str != dropdownLadderLine {
+	if got := group.Arr[1]; !saysAs(got, say(dropdownLadderLine)) {
 		t.Errorf("the nested group does not open with the ladder line: %s", renderValue(got))
 	}
-	if got := group.Arr[2]; got.Kind != KindStr || got.Str != dropdownSwitchLine("below") {
+	if got := group.Arr[2]; !saysAs(got, dropdownSwitchLine(false)) {
 		t.Errorf("the nested group does not end with the switch line: %s", renderValue(got))
 	}
 
@@ -1288,12 +1375,12 @@ func TestAFallbackNoteJoinsTheAuthorsOwnDescription(t *testing.T) {
 			` localised_description=["", "A small steel rivet."], stack_size=50}`,
 		`extend {type="recipe", name="steelworks-steel-rivet-forging",` +
 			` localised_description=["", "Forged from plate.", ` +
-			chunkedParams("\n"+fallbackNote("steelworks-rivet-ingredients", true)) + `],` +
+			noteOf("\n", fallbackNote("steelworks-rivet-ingredients", true)) + `],` +
 			` enabled=true, ingredients=[{type="item", name="steel-plate", amount=2}],` +
 			` results=[{type="item", name="steelworks-steel-rivet", amount=1}]}`,
 		`extend {type="technology", name="steelworks-riveting",` +
 			` localised_description=["", "Teaches riveting.", ` +
-			chunkedParams("\n"+fallbackNote("steelworks-rivet-packs", false)) + `],` +
+			noteOf("\n", fallbackNote("steelworks-rivet-packs", false)) + `],` +
 			` unit={count=20, time=10, ingredients=[["automation-science-pack", 1]]}}`,
 	})
 }
@@ -1306,7 +1393,7 @@ func TestAFallbackNoteJoinsTheAuthorsOwnDescription(t *testing.T) {
 // ERROR line and a trailing note exactly as a research the game left with no
 // science pack does. A free craft SOMEBODY chose is a declaration or a typed
 // word, and both are disclosed where the choice was made: the author's own
-// declaration, and ingredientNoneClause on the field the player typed into.
+// declaration, and ingredientFormat on the field the player typed into.
 // Writing the note there would be telling a player their own instruction had
 // degraded.
 //
@@ -1327,7 +1414,7 @@ func TestAnEmptiedRecipeSaysSoAndADeliberateOneDoesNot(t *testing.T) {
 	emptied := `log fkrecipes: ERROR: hardened-steel-plate: this game has none of the ingredients this recipe names,` +
 		` so it is emitted with no ingredients and costs nothing to craft`
 	note := `localised_description=["", ` + descriptionRefIn("recipe", "steelworks-hardened-steel-plate") + `, ` +
-		chunkedParams(ingredientlessNote()+` Changing a recipe empties an assembling machine's input slots of anything the new list does not use.`) + `], `
+		noteOf("", ingredientlessNote()) + `], `
 
 	// THE ENVIRONMENT EMPTIED IT: the declared entry's whole ladder was put to
 	// the game and neither rung is there.
@@ -1920,7 +2007,7 @@ func TestCustomResearchCostGoesPacklessWhenEveryDeclaredPackDrops(t *testing.T) 
 		`log fkrecipes: steelworks-chain-forging takes its research cost from steelworks-chain-packs: count 20, time 10, packs no science pack`)
 	assertHasLine(t, transcript(ops),
 		`extend {type="technology", name="steelworks-chain-forging", `+
-			`localised_description=["", `+descriptionRefIn("technology", "steelworks-chain-forging")+`, "`+packlessTooltip+`"], `+
+			`localised_description=["", `+descriptionRefIn("technology", "steelworks-chain-forging")+`, `+packlessTooltip+`], `+
 			`prerequisites=["steel-processing"], unit={count=20, time=10, ingredients=[]}}`)
 }
 
@@ -2379,7 +2466,7 @@ func TestASettingOverridesTheFallbackTier(t *testing.T) {
 			` count 45, time 30, packs 1 automation-science-pack;` +
 			` the steelworks-tips-tier choice cheap supplies what the settings leave at default`,
 		`extend {type="technology", name="steelworks-hardened-tips",` +
-			` localised_description=["", ` + descriptionRefIn("technology", "steelworks-hardened-tips") + `, "` + unpricedTooltip + `"],` +
+			` localised_description=["", ` + descriptionRefIn("technology", "steelworks-hardened-tips") + `, ` + unpricedTooltip + `],` +
 			` unit={count=45, time=30, ingredients=[["automation-science-pack", 1]]}}`,
 	})
 }
@@ -2435,8 +2522,8 @@ func TestCustomResearchCostCarriesNoMaxLevel(t *testing.T) {
 // nothing.
 func TestComposedTextLinesMissingGuardsTheComposedLines(t *testing.T) {
 	const full = "steelworks-axe-ingredients"
-	const switchLine = "\nLeave this as default and this mod's own list applies; anything else applies instead."
-	whole := textDescription(localeRef("mod-setting-description", full, full), "1 steel-plate", switchLine, true, true)
+	switchLine := say(textSwitchOwnList)
+	whole := textDescription("steelworks-", localeRef("mod-setting-description", full, full), "1 steel-plate", switchLine, true, true)
 	if got := composedTextLinesMissing(whole, switchLine, true, true); len(got) != 0 {
 		t.Fatalf("the real composition reported %v", got)
 	}
@@ -2444,15 +2531,15 @@ func TestComposedTextLinesMissingGuardsTheComposedLines(t *testing.T) {
 	// and the format line are the two lines whose bytes depend on the kind, so
 	// a rule asked about the wrong kind reports a healthy description as
 	// broken.
-	packs := textDescription(localeRef("mod-setting-description", "steelworks-axe-packs", "steelworks-axe-packs"), "1 automation-science-pack", switchLine, false, true)
+	packs := textDescription("steelworks-", localeRef("mod-setting-description", "steelworks-axe-packs", "steelworks-axe-packs"), "1 automation-science-pack", switchLine, false, true)
 	if got := composedTextLinesMissing(packs, switchLine, false, true); len(got) != 0 {
 		t.Fatalf("the real packs composition reported %v", got)
 	}
 	// AND THE COMPOSITION BESIDE A DROPDOWN IS CLEAN UNDER THE RULE THAT KNOWS
 	// IT HAS NO LADDER LINE. This is the shape the customizer was designed for,
 	// so a guard that got this wrong would fire on the commonest plan there is.
-	const besideLine = "\nLeave this as default and the option chosen above decides; anything else applies instead."
-	beside := textDescription(localeRef("mod-setting-description", full, full), "1 steel-plate", besideLine, true, false)
+	besideLine := say(textSwitchAbove)
+	beside := textDescription("steelworks-", localeRef("mod-setting-description", full, full), "1 steel-plate", besideLine, true, false)
 	if got := composedTextLinesMissing(beside, besideLine, true, false); len(got) != 0 {
 		t.Fatalf("the real composition beside a dropdown reported %v", got)
 	}
@@ -2466,10 +2553,10 @@ func TestComposedTextLinesMissingGuardsTheComposedLines(t *testing.T) {
 	// The same composition with one line taken out of it, which is the only
 	// way to reach the finding: nothing a consumer declares composes a
 	// description missing a line.
-	without := func(line string) Value {
+	without := func(line said) Value {
 		out := make([]Value, 0, len(whole.Arr))
 		for _, v := range whole.Arr {
-			if v.Kind == KindStr && v.Str == line {
+			if saysAs(v, line) {
 				continue
 			}
 			out = append(out, v)
@@ -2485,7 +2572,7 @@ func TestComposedTextLinesMissingGuardsTheComposedLines(t *testing.T) {
 	assertFindings(t, composedTextLinesMissing(without(switchLine), switchLine, true, true), []string{
 		"the library composes no line about which field decides while the text says default onto a text setting's description; a text setting's description carries one, so this is a defect in fkrecipes and not in this locale file",
 	})
-	assertFindings(t, composedTextLinesMissing(without(textFallbackLine), switchLine, true, true), []string{
+	assertFindings(t, composedTextLinesMissing(without(say(textFallbackLine)), switchLine, true, true), []string{
 		"the library composes no line about what happens to a text this mod cannot use onto a text setting's description; a text setting's description carries one, so this is a defect in fkrecipes and not in this locale file",
 	})
 	// THE LADDER LINE AND THE FORMAT LINE ARE PER KIND, and the rule asked
@@ -2533,15 +2620,15 @@ func TestTheDriftGuardInspectsTheFirstTextSettingOnly(t *testing.T) {
 	}
 	// The FIRST one's, and with the list left out: the packs setting declared
 	// after it is not what the guard reads, and neither is any rendering.
-	const own = "\nLeave this as default and this mod's own list applies; anything else applies instead."
-	want := renderValue(textDescription(localeRef("mod-setting-description", "steelworks-axe-ingredients", "steelworks-axe-ingredients"), "", own, true, true))
+	own := say(textSwitchOwnList)
+	want := renderValue(textDescription("steelworks-", localeRef("mod-setting-description", "steelworks-axe-ingredients", "steelworks-axe-ingredients"), "", own, true, true))
 	if got := renderValue(desc); got != want {
 		t.Errorf("\n got: %s\nwant: %s", got, want)
 	}
 	// AND THE LINE COMES BACK BESIDE IT, because the rule cannot recompute a
 	// line that names a neighbouring setting.
-	if switchLine != own {
-		t.Errorf("the guard was handed the switch line %q, want %q", switchLine, own)
+	if switchLine.text("") != own.text("") {
+		t.Errorf("the guard was handed the switch line %q, want %q", switchLine.text(""), own.text(""))
 	}
 	// AND SO DOES THE KIND, for the same reason: the format line's bytes
 	// depend on it and the rule cannot recompute it from the table.
@@ -2570,11 +2657,11 @@ func TestTheDriftGuardInspectsTheFirstTextSettingOnly(t *testing.T) {
 	if !ingredients {
 		t.Error("the guard was told the text setting beside the dropdown is not an ingredient list")
 	}
-	if localisedCarries(desc, textLadderLine(true)) {
+	if localisedCarries(desc, textLadderLine(true).text("\n")) {
 		t.Errorf("the composition handed to the guard carries the ladder line: %s", renderValue(desc))
 	}
 	if got := renderValue(desc); got != renderValue(
-		textDescription(localeRef("mod-setting-description", "steelworks-quench-ingredients", "steelworks-quench-ingredients"), "", switchLine, true, false)) {
+		textDescription("steelworks-", localeRef("mod-setting-description", "steelworks-quench-ingredients", "steelworks-quench-ingredients"), "", switchLine, true, false)) {
 		t.Errorf("the guard was handed %s", got)
 	}
 
@@ -2595,11 +2682,11 @@ func TestTheDriftGuardInspectsTheFirstTextSettingOnly(t *testing.T) {
 	if ingredients {
 		t.Error("the guard was told the packs setting beside the cost dropdown is an ingredient list")
 	}
-	if !localisedCarries(desc, textLadderLine(false)) {
+	if !localisedCarries(desc, textLadderLine(false).text("\n")) {
 		t.Errorf("the composition handed to the guard carries no ladder line: %s", renderValue(desc))
 	}
 	if got := renderValue(desc); got != renderValue(
-		textDescription(localeRef("mod-setting-description", "steelworks-tips-packs", "steelworks-tips-packs"), "", switchLine, false, true)) {
+		textDescription("steelworks-", localeRef("mod-setting-description", "steelworks-tips-packs", "steelworks-tips-packs"), "", switchLine, false, true)) {
 		t.Errorf("the guard was handed %s", got)
 	}
 }
@@ -2636,8 +2723,8 @@ func TestTheResearchNumberSentencesAreTheStatedOnes(t *testing.T) {
 	ops, err := lib.PlanSettings(settingsWorld())
 	assertNoError(t, err)
 	want := map[string]string{
-		"steelworks-tips-count":   "\nLeave this at 0 and the option chosen above supplies the number; otherwise a whole number up to 100000.",
-		"steelworks-tips-seconds": "\nLeave this at 0 and the option chosen above supplies the number; otherwise a whole number up to 600.",
+		"steelworks-tips-count":   wantNumberSwitch("above", "100000"),
+		"steelworks-tips-seconds": wantNumberSwitch("above", "600"),
 	}
 	seen := 0
 	for _, op := range ops {
@@ -2654,8 +2741,8 @@ func TestTheResearchNumberSentencesAreTheStatedOnes(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s carries no composed description", name.Str)
 		}
-		if got := desc.Arr[2]; got.Kind != KindStr || got.Str != w {
-			t.Errorf("%s:\n got: %s\nwant: %q", name.Str, renderValue(got), w)
+		if got := renderValue(desc.Arr[2]); got != w {
+			t.Errorf("%s:\n got: %s\nwant: %s", name.Str, got, w)
 		}
 	}
 	if seen != len(want) {
@@ -2674,8 +2761,8 @@ func TestTheResearchNumberSentencesAreTheStatedOnes(t *testing.T) {
 	ops, err = bare.PlanSettings(settingsWorld())
 	assertNoError(t, err)
 	want = map[string]string{
-		"steelworks-tips-count":   "\nA whole number from 1 to 100000.",
-		"steelworks-tips-seconds": "\nA whole number from 1 to 600.",
+		"steelworks-tips-count":   wantRange("1", "100000"),
+		"steelworks-tips-seconds": wantRange("1", "600"),
 	}
 	seen = 0
 	for _, op := range ops {
@@ -2692,8 +2779,8 @@ func TestTheResearchNumberSentencesAreTheStatedOnes(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s carries no composed description", name.Str)
 		}
-		if got := desc.Arr[2]; got.Kind != KindStr || got.Str != w {
-			t.Errorf("%s:\n got: %s\nwant: %q", name.Str, renderValue(got), w)
+		if got := renderValue(desc.Arr[2]); got != w {
+			t.Errorf("%s:\n got: %s\nwant: %s", name.Str, got, w)
 		}
 	}
 	if seen != len(want) {
@@ -2709,21 +2796,21 @@ func TestTheComposedTextLinesAreTheStatedOnes(t *testing.T) {
 	if maxListChars != 2000 {
 		t.Fatalf("maxListChars is %d; the sentence below and both halves' docs say 2000", maxListChars)
 	}
-	if got, want := textFormatLine(false),
+	if got, want := textFormatLine(false).text("\n"),
 		"\nInternal names, as on the default line, up to 2000 characters."; got != want {
 		t.Errorf("\n got: %q\nwant: %q", got, want)
 	}
 	// THE WORD none ON AN INGREDIENT LIST AND NOWHERE ELSE. A packs list
 	// refuses it, so the clause above is the whole packs sentence and this is
 	// the whole ingredient one.
-	if got, want := textFormatLine(true),
+	if got, want := textFormatLine(true).text("\n"),
 		"\nInternal names, as on the default line, up to 2000 characters. The word none empties the list, so the recipe costs nothing to craft."; got != want {
 		t.Errorf("\n got: %q\nwant: %q", got, want)
 	}
-	if strings.Contains(textFormatLine(false), "none") {
-		t.Errorf("a packs setting's format line names the word none: %q", textFormatLine(false))
+	if strings.Contains(textFormatLine(false).text(""), "none") {
+		t.Errorf("a packs setting's format line names the word none: %q", textFormatLine(false).text(""))
 	}
-	if got, want := textFallbackLine,
+	if got, want := say(textFallbackLine).text("\n"),
 		"\nText this mod cannot use is set aside as though it said default; the reason is in the log or the load error."; got != want {
 		t.Errorf("\n got: %q\nwant: %q", got, want)
 	}
@@ -2732,8 +2819,8 @@ func TestTheComposedTextLinesAreTheStatedOnes(t *testing.T) {
 	// the host, so the load error is the only place it can be, and naming one
 	// of the two would be false half the time.
 	for _, where := range []string{"log", "load error"} {
-		if !strings.Contains(textFallbackLine, where) {
-			t.Errorf("the fallback line does not name the %s: %q", where, textFallbackLine)
+		if !strings.Contains(textFallbackLine.text, where) {
+			t.Errorf("the fallback line does not name the %s: %q", where, textFallbackLine.text)
 		}
 	}
 	// THE LADDER, IN ITS THREE VOCABULARIES, and every one of them carries ALL
@@ -2744,15 +2831,15 @@ func TestTheComposedTextLinesAreTheStatedOnes(t *testing.T) {
 	// plan, because a bare name with no ladder behind it is a ladder of one;
 	// and one promising only those two says nothing about a merge, which is a
 	// number in no tooltip and in no declaration.
-	if got, want := textLadderLine(true),
+	if got, want := textLadderLine(true).text("\n"),
 		"\nAn entry your mods lack takes the mod's next name for it or is left out; two landing on one name are added, so what you craft can be shorter than shown."; got != want {
 		t.Errorf("\n got: %q\nwant: %q", got, want)
 	}
-	if got, want := textLadderLine(false),
+	if got, want := textLadderLine(false).text("\n"),
 		"\nA pack your mods lack takes the mod's next name for it or is left out; two landing on one pack are added, so the research can take fewer packs than shown."; got != want {
 		t.Errorf("\n got: %q\nwant: %q", got, want)
 	}
-	if got, want := dropdownLadderLine,
+	if got, want := say(dropdownLadderLine).text("\n"),
 		"\nAn entry your mods lack takes the mod's next name for it or is left out; two landing on one name are added, so an option can craft a shorter list than it shows."; got != want {
 		t.Errorf("\n got: %q\nwant: %q", got, want)
 	}
@@ -2762,32 +2849,33 @@ func TestTheComposedTextLinesAreTheStatedOnes(t *testing.T) {
 	// and a player reading the ingredient arm there would be told about a craft
 	// on a field that prices a research. BOTH DIRECTIONS, because a switch
 	// wired backwards passes whichever one is written alone.
-	if strings.Contains(textLadderLine(true), "pack") {
-		t.Errorf("an ingredient setting's ladder line names a pack: %q", textLadderLine(true))
+	if strings.Contains(textLadderLine(true).text(""), "pack") {
+		t.Errorf("an ingredient setting's ladder line names a pack: %q", textLadderLine(true).text(""))
 	}
-	if !strings.Contains(textLadderLine(false), "the research can take fewer packs") {
-		t.Errorf("a packs setting's ladder line does not price a research in packs: %q", textLadderLine(false))
+	if !strings.Contains(textLadderLine(false).text(""), "the research can take fewer packs") {
+		t.Errorf("a packs setting's ladder line does not price a research in packs: %q", textLadderLine(false).text(""))
 	}
-	if strings.Contains(textLadderLine(false), "what you craft") {
-		t.Errorf("a packs setting's ladder line talks about a craft: %q", textLadderLine(false))
+	if strings.Contains(textLadderLine(false).text(""), "what you craft") {
+		t.Errorf("a packs setting's ladder line talks about a craft: %q", textLadderLine(false).text(""))
 	}
 	// AND THE DROPDOWN ARM DIFFERS FROM THE INGREDIENT TEXT ARM IN ITS CLOSING
 	// CLAUSE ALONE, which is the one thing about it a reader can check: the
 	// lists it is about are OPTIONS the player is choosing between, so it says
 	// what an option crafts rather than what you craft.
-	if !strings.Contains(dropdownLadderLine, "an option can craft") {
-		t.Errorf("an ingredient dropdown's ladder line does not name the option: %q", dropdownLadderLine)
+	if !strings.Contains(dropdownLadderLine.text, "an option can craft") {
+		t.Errorf("an ingredient dropdown's ladder line does not name the option: %q", dropdownLadderLine.text)
 	}
-	if strings.Contains(dropdownLadderLine, "what you craft") {
-		t.Errorf("an ingredient dropdown's ladder line carries the text setting's closing clause: %q", dropdownLadderLine)
+	if strings.Contains(dropdownLadderLine.text, "what you craft") {
+		t.Errorf("an ingredient dropdown's ladder line carries the text setting's closing clause: %q", dropdownLadderLine.text)
 	}
 	// A LINE, NOT A SEPARATOR, and the instruction a player acts on opens it.
 	// The dropdown label beside this is the consumer's prose and the client
 	// truncates it at about 37 characters; the internal names are on their own
 	// line so the copyable half of the tooltip is never the truncated half. The
 	// words are "to type" rather than "type", which alone reads as the noun.
-	if got, want := ingredientPresetHead, "\n  to type: "; got != want {
-		t.Errorf("\n got: %q\nwant: %q", got, want)
+	line := ingredientPresetLine("steelworks-", "tier", "early", "2 steel-plate")
+	if got, want := renderValue(line.Arr[3]), wantToType("2 steel-plate"); got != want {
+		t.Errorf("\n got: %s\nwant: %s", got, want)
 	}
 }
 
@@ -2813,26 +2901,26 @@ func TestTheComposedTextLinesAreTheStatedOnes(t *testing.T) {
 func TestTheLadderLineSitsUnderTheListItIsAbout(t *testing.T) {
 	// The STANDALONE TEXT composition: default line, ladder line, format line.
 	for _, ingredients := range []bool{true, false} {
-		desc := textDescription(localeRef("mod-setting-description", "steelworks-axe-parts", "steelworks-axe-parts"), "1 iron-plate", "\nswitch", ingredients, true)
-		want := []string{
-			"\ndefault: 1 iron-plate",
+		desc := textDescription("steelworks-", localeRef("mod-setting-description", "steelworks-axe-parts", "steelworks-axe-parts"), "1 iron-plate", say(textSwitchOwnList), ingredients, true)
+		want := []said{
+			say(defaultLine, "1 iron-plate"),
 			textLadderLine(ingredients),
 			textFormatLine(ingredients),
 		}
 		for i, w := range want {
-			if got := desc.Arr[2+i]; got.Kind != KindStr || got.Str != w {
+			if got := desc.Arr[2+i]; !saysAs(got, w) {
 				t.Errorf("ingredients=%v: parameter %d is %s, want %q",
-					ingredients, 2+i, renderValue(got), w)
+					ingredients, 2+i, renderValue(got), w.text(""))
 			}
 		}
 		// BESIDE A DROPDOWN: the format line follows the default line with
 		// nothing between them, and the ladder line is nowhere in the table.
-		beside := textDescription(localeRef("mod-setting-description", "steelworks-axe-parts", "steelworks-axe-parts"), "1 iron-plate", "\nswitch", ingredients, false)
-		if got, w := beside.Arr[3], textFormatLine(ingredients); got.Kind != KindStr || got.Str != w {
+		beside := textDescription("steelworks-", localeRef("mod-setting-description", "steelworks-axe-parts", "steelworks-axe-parts"), "1 iron-plate", say(textSwitchOwnList), ingredients, false)
+		if got, w := beside.Arr[3], textFormatLine(ingredients); !saysAs(got, w) {
 			t.Errorf("ingredients=%v: the line under the default line is %s, want the format line %q",
-				ingredients, renderValue(got), w)
+				ingredients, renderValue(got), w.text(""))
 		}
-		if localisedCarries(beside, textLadderLine(ingredients)) {
+		if localisedCarries(beside, textLadderLine(ingredients).text("\n")) {
 			t.Errorf("ingredients=%v: a text setting beside a dropdown carries the ladder line: %s",
 				ingredients, renderValue(beside))
 		}
@@ -2866,9 +2954,9 @@ func TestTheLadderLineSitsUnderTheListItIsAbout(t *testing.T) {
 	if got := desc.Arr[n-3]; got.Kind != KindArr {
 		t.Errorf("the parameter above the ladder line is %s, want a preset line", renderValue(got))
 	}
-	for i, w := range []string{dropdownLadderLine, dropdownSwitchLine("below")} {
-		if got := desc.Arr[n-2+i]; got.Kind != KindStr || got.Str != w {
-			t.Errorf("trailing parameter %d is %s, want %q", i, renderValue(got), w)
+	for i, w := range []said{say(dropdownLadderLine), dropdownSwitchLine(false)} {
+		if got := desc.Arr[n-2+i]; !saysAs(got, w) {
+			t.Errorf("trailing parameter %d is %s, want %q", i, renderValue(got), w.text(""))
 		}
 	}
 	// AND THE TEXT SETTING BESIDE IT SAYS NOTHING ABOUT A LADDER, which is the
@@ -2877,7 +2965,7 @@ func TestTheLadderLineSitsUnderTheListItIsAbout(t *testing.T) {
 	if !ok {
 		t.Fatal("the text setting carries no composed description")
 	}
-	if localisedCarries(text, textLadderLine(true)) {
+	if localisedCarries(text, textLadderLine(true).text("\n")) {
 		t.Errorf("the text setting beside the dropdown carries the ladder line: %s", renderValue(text))
 	}
 
@@ -2898,14 +2986,14 @@ func TestTheLadderLineSitsUnderTheListItIsAbout(t *testing.T) {
 	}
 	// UNDER ITS OWN DEFAULT LINE, the same placement the standalone shape has,
 	// because that line is the list this one is about.
-	if got, w := packsDesc.Arr[3], textLadderLine(false); got.Kind != KindStr || got.Str != w {
+	if got, w := packsDesc.Arr[3], textLadderLine(false); !saysAs(got, w) {
 		t.Errorf("the line under the packs default line is %s, want the ladder line %q",
-			renderValue(got), w)
+			renderValue(got), w.text(""))
 	}
 	// AND THE COST DROPDOWN CARRIES NONE OF THE THREE, which is what says the
 	// line did not simply move to the other field.
-	for _, line := range []string{textLadderLine(true), textLadderLine(false), dropdownLadderLine} {
-		if localisedCarries(tierDesc, line) {
+	for _, line := range []said{textLadderLine(true), textLadderLine(false), say(dropdownLadderLine)} {
+		if localisedCarries(tierDesc, line.text("\n")) {
 			t.Errorf("the cost dropdown carries a ladder line: %s", renderValue(tierDesc))
 		}
 	}
@@ -2953,7 +3041,7 @@ func TestTheLadderLineSitsUnderTheListItIsAbout(t *testing.T) {
 	if !ok {
 		t.Fatal("the shared dropdown carries no composed description")
 	}
-	if localisedCarries(sharedDrop, dropdownLadderLine) {
+	if localisedCarries(sharedDrop, say(dropdownLadderLine).text("\n")) {
 		t.Fatalf("the shared dropdown composes the ladder line after all, so this rig proves nothing: %s",
 			renderValue(sharedDrop))
 	}
@@ -2961,7 +3049,7 @@ func TestTheLadderLineSitsUnderTheListItIsAbout(t *testing.T) {
 	if !ok {
 		t.Fatal("the text setting beside the shared dropdown carries no composed description")
 	}
-	if !localisedCarries(sharedText, textLadderLine(true)) {
+	if !localisedCarries(sharedText, textLadderLine(true).text("\n")) {
 		t.Errorf("the text setting beside a dropdown that composes no ladder line carries none either: %s",
 			renderValue(sharedText))
 	}
@@ -3611,7 +3699,7 @@ func TestARecipeTextFallbackNamesWhatChangingARecipeCosts(t *testing.T) {
 // would pass a recipe's key onto a technology.
 func noteIn(kind, name, setting string, destroysInputs bool) string {
 	return `localised_description=["", ` + descriptionRefIn(kind, name) + `, ` +
-		chunkedParams(fallbackNote(setting, destroysInputs)) + `], `
+		noteOf("", fallbackNote(setting, destroysInputs)) + `], `
 }
 
 // descriptionRefIn is descriptionRef's wrapper as a transcript prints it, which
@@ -3654,11 +3742,11 @@ var recipeFallbackTail = " " + recipeChangeSentence
 func TestFallbackNoteShape(t *testing.T) {
 	head := "The stored value of mymod-parts could not be used," +
 		" so the game loaded as though that setting had been left alone. The reason is in the log."
-	if got := fallbackNote("mymod-parts", false); got != head {
+	if got := fallbackNote("mymod-parts", false).text(""); got != head {
 		t.Errorf("a fallback that moved no ingredient list\n got: %s\nwant: %s", got, head)
 	}
 	want := head + " Changing a recipe empties an assembling machine's input slots of anything the new list does not use."
-	if got := fallbackNote("mymod-parts", true); got != want {
+	if got := fallbackNote("mymod-parts", true).text(""); got != want {
 		t.Errorf("a fallback that moved the ingredient list\n got: %s\nwant: %s", got, want)
 	}
 }
@@ -3686,10 +3774,9 @@ func assertFindings(t *testing.T, got, want []string) {
 // ---------------------------------------------------------------------------
 
 // composedSettingSections is every locale section this library composes a key
-// under AT THE SETTINGS STAGE. Written out rather than derived, because the
-// property being asserted is "these and nothing else go out bare", and a
-// section added to the library is an entry somebody has to type here on
-// purpose.
+// under AT THE SETTINGS STAGE ALONE. Written out rather than derived, because
+// the property being asserted is "these and nothing else go out", and a section
+// added to the library is an entry somebody has to type here on purpose.
 var composedSettingSections = []string{
 	"mod-setting-description.",
 	"string-mod-setting.",
@@ -3697,9 +3784,8 @@ var composedSettingSections = []string{
 }
 
 // composedPrototypeSections is the DATA stage's two, and they are a separate
-// list because the two stages compose disjoint sets and the test asserts that:
-// a settings key on a prototype or a prototype key on a setting is a defect
-// neither a golden nor a count over one merged list could see.
+// list because a settings key on a prototype or a prototype key on a setting is
+// a defect neither a golden nor a count over one merged list could see.
 //
 // THEY ARE THE AUTHOR'S OWN OPTIONAL ENTRY. A recipe or a technology carrying a
 // note with no declared Description references [recipe-description] or
@@ -3711,9 +3797,15 @@ var composedPrototypeSections = []string{
 	"technology-description.",
 }
 
-// composedLocaleSections is both lists, which is what the string classifier
-// walks: a key of either kind in the wrong place is still a key.
-var composedLocaleSections = append(append([]string{}, composedSettingSections...), composedPrototypeSections...)
+// composedSentenceSection is the one section BOTH stages compose under: the
+// library's own sentences, under the prefix of the mod the plan belongs to. See
+// phrase.go for why it is the mod's and not this library's.
+const composedSentenceSection = "steelworks-fkrecipes."
+
+// composedLocaleSections is all of them, which is what the string classifier
+// walks: a key of any kind in the wrong place is still a key.
+var composedLocaleSections = append(append([]string{composedSentenceSection},
+	composedSettingSections...), composedPrototypeSections...)
 
 // composedLocaleSection is the section a string names, or the empty string
 // when it is ordinary prose.
@@ -3726,11 +3818,35 @@ func composedLocaleSection(s string) string {
 	return ""
 }
 
-// isKeyTable reports whether a value is the one-element table a locale key is
-// referenced through: {"section.key"}.
+// isKeyTable reports whether a value is the table a locale key is referenced
+// through: {"section.key"}, with the entry's values after the key where it has
+// any.
 func isKeyTable(v Value) bool {
-	return v.Kind == KindArr && len(v.Arr) == 1 && v.Arr[0].Kind == KindStr &&
+	return v.Kind == KindArr && len(v.Arr) > 0 && v.Arr[0].Kind == KindStr &&
 		composedLocaleSection(v.Arr[0].Str) != ""
+}
+
+// alwaysResolves reports whether a composed value renders in a game that
+// defines NONE of the keys in it, which is what a last alternative has to do
+// and what every alternative before it must not.
+//
+// THE THREE RULES ARE MEASURED: a plain string is itself; a concatenating group
+// holding anything that does not resolve does not resolve either; and an
+// alternatives table resolves where any one of its members does.
+func alwaysResolves(v Value) bool {
+	if v.Kind != KindArr {
+		return true
+	}
+	if isKeyTable(v) {
+		return false
+	}
+	wrapper := len(v.Arr) > 0 && v.Arr[0].Kind == KindStr && v.Arr[0].Str == "?"
+	for _, item := range v.Arr[1:] {
+		if alwaysResolves(item) == wrapper {
+			return wrapper
+		}
+	}
+	return !wrapper
 }
 
 // localeRefFaults walks one composed value and reports every place the
@@ -3738,12 +3854,14 @@ func isKeyTable(v Value) bool {
 //
 // THE TWO RULES ARE THE TWO MEASURED FACTS. A key table that is not wrapped is
 // a reference that costs the whole tooltip where the game does not define it;
-// and inside a wrapper a plain string is always a SUCCESSFUL alternative, so
-// one anywhere but the last slot short circuits every alternative after it and
-// the key is never consulted, while a wrapper not ending in a plain string
-// falls back onto its last alternative's own `Unknown key: "..."` marker. Both
-// are silent on a headless run, which is why they are held by a source
-// property here rather than by a golden alone.
+// and inside a wrapper an alternative that needs no entry is always a
+// SUCCESSFUL one, so one anywhere but the last slot short circuits every
+// alternative after it and the key is never consulted, while a wrapper whose
+// last alternative does need an entry falls back onto that one's own
+// `Unknown key: "..."` marker. The last alternative is usually a plain string
+// and is a GROUP where the English is split into chunks or holds a localised
+// value, which is why the question asked of it is alwaysResolves and not
+// whether it is a string.
 //
 // GUARDED IS THE THIRD THING IT TRACKS, and it is a measured fact rather than a
 // loosening. descriptionRef's first alternative is a concatenation GROUP
@@ -3766,9 +3884,10 @@ func isKeyTable(v Value) bool {
 // own and cannot have one. THE DETECTOR AROUND IT DOES, two ways, both taken
 // with the guarded clause exactly as it stands: a localeRef returning a bare
 // key table goes red naming all three settings sections
-// (mod-setting-description., string-mod-setting., technology-name.), and a
+// (mod-setting-description., string-mod-setting., technology-name.), a
 // descriptionRef returning one goes red naming both prototype sections
-// (recipe-description., technology-description.).
+// (recipe-description., technology-description.), and an onSetting or an
+// onPrototype returning its keyed table alone goes red naming the sentence.
 func localeRefFaults(v Value) []string {
 	var out []string
 	var walk func(Value, bool)
@@ -3789,13 +3908,13 @@ func localeRefFaults(v Value) []string {
 				out = append(out, "a wrapper offers fewer than two alternatives: "+renderValue(v))
 			default:
 				for i := 1; i < len(v.Arr)-1; i++ {
-					if v.Arr[i].Kind != KindArr {
+					if alwaysResolves(v.Arr[i]) {
 						out = append(out, "a raw fallback sits before the last alternative, "+
 							"which short circuits every alternative after it: "+renderValue(v))
 						break
 					}
 				}
-				if last := v.Arr[len(v.Arr)-1]; last.Kind != KindStr {
+				if last := v.Arr[len(v.Arr)-1]; !alwaysResolves(last) {
 					out = append(out, "a wrapper does not end in a raw fallback, "+
 						"so a game defining none of its keys renders the last one's Unknown key marker: "+renderValue(v))
 				}
@@ -3803,7 +3922,7 @@ func localeRefFaults(v Value) []string {
 		}
 		for i, item := range v.Arr {
 			if item.Kind == KindStr {
-				if composedLocaleSection(item.Str) != "" && !(i == 0 && len(v.Arr) == 1) {
+				if composedLocaleSection(item.Str) != "" && i != 0 {
 					out = append(out, "the locale key "+item.Str+" is not referenced through a key table: "+renderValue(v))
 				}
 				continue
@@ -3874,12 +3993,12 @@ func localeRefCounts(v Value, into map[string]int) {
 // differs only on a client, where the raw string wins every time and the key is
 // never consulted.
 //
-// BOTH STAGES, because the data stage composes descriptions too. What it must
-// carry is the OPPOSITE property: decision C's trailing notes are English
-// literals with no key at all, and the counts below say so.
+// BOTH STAGES, because the data stage composes descriptions too, and there an
+// unwrapped key costs the player the author's own description along with the
+// note.
 // everyComposedShape is a plan that reaches ALL THREE composed key shapes at the
-// settings stage and carries a literal description at the data stage, which is
-// exactly what TestEveryComposedLocaleReferenceIsWrapped walks.
+// settings stage, both of the prototype's, and the library's own sentences at
+// both stages, which is exactly what TestEveryComposedLocaleReferenceIsWrapped walks.
 //
 // IT IS THE SAME FIXTURE AS THE RUST HALF'S every_composed_shape, declaration
 // for declaration, and the two walks run it against the same two worlds. They
@@ -3908,8 +4027,6 @@ func everyComposedShape() *Lib {
 		// A LITERAL DESCRIPTION, because the data stage's half of the wrapper
 		// test needs something to walk: without one this plan composes no
 		// localised_description at all and every assertion over it is vacuous.
-		// It is also the shape decision C fixed, plain English with no key,
-		// which is what the zero counts assert.
 		Description: "Quenched in whatever the medium setting says.",
 	})
 	lib.Technology("hardened-tips", TechSpec{
@@ -3957,7 +4074,7 @@ func TestEveryComposedLocaleReferenceIsWrapped(t *testing.T) {
 		localeRefCounts(op.Proto, counts)
 		localeRefCounts(op.Val, counts)
 	}
-	for _, sec := range composedSettingSections {
+	for _, sec := range append([]string{composedSentenceSection}, composedSettingSections...) {
 		if counts[sec] == 0 {
 			t.Errorf("the walk saw no %s reference, so it proves nothing about one", sec)
 		}
@@ -3993,18 +4110,15 @@ func TestEveryComposedLocaleReferenceIsWrapped(t *testing.T) {
 	if described == 0 {
 		t.Errorf("the data stage composed no localised_description, so the counts below prove nothing")
 	}
-	// THE NOTE ITSELF IS STILL AN ENGLISH LITERAL, which is the measurement
-	// that has not changed: an undefined key in a prototype's composition
-	// deletes the WHOLE description on the client, silently, so the library
-	// composes no key it would have to ask the consumer to define. The two it
-	// does compose are the AUTHOR'S OWN OPTIONAL entry, behind an empty
-	// alternative, which is why they cost nothing where nobody wrote one.
+	// THE NOTE HAS A KEY OF ITS OWN NOW, behind the English it falls back to,
+	// so the data stage composes the sentence section as well as the author's
+	// own two. What it still may not compose is a SETTING's.
 	for _, sec := range composedSettingSections {
 		if dataCounts[sec] != 0 {
 			t.Errorf("the data stage composed %d %s references; that section belongs to a setting", dataCounts[sec], sec)
 		}
 	}
-	for _, sec := range composedPrototypeSections {
+	for _, sec := range append([]string{composedSentenceSection}, composedPrototypeSections...) {
 		if dataCounts[sec] == 0 {
 			t.Errorf("the walk saw no %s reference, so it proves nothing about one", sec)
 		}
@@ -4203,12 +4317,12 @@ func TestDescribesMovesASharedDropdownToTheMarkedDeclaration(t *testing.T) {
 	// renders 2 and 4 steel-plate; the second recipe's iron and the
 	// technology's cost lines must not be there.
 	for _, want := range []string{
-		ingredientPresetHead + "2 steel-plate",
-		ingredientPresetHead + "4 steel-plate",
-		dropdownLadderLine,
+		wantToType("2 steel-plate"),
+		wantToType("4 steel-plate"),
+		say(dropdownLadderLine).text("\n"),
 		// THE SWITCH LINE NAMES THE DESCRIBED DECLARATION'S TEXT, which is the
 		// recipe's ingredient text at order d, below the dropdown at c.
-		dropdownSwitchLine("below"),
+		dropdownSwitchLine(false).text("\n"),
 	} {
 		if !strings.Contains(drop, want) {
 			t.Errorf("the shared dropdown does not carry %q: %s", want, drop)
@@ -4223,14 +4337,14 @@ func TestDescribesMovesASharedDropdownToTheMarkedDeclaration(t *testing.T) {
 
 	// THE INGREDIENT TEXT DROPS ITS OWN LADDER LINE, because the dropdown
 	// beside it now says the same thing in the same vocabulary.
-	if strings.Contains(at(desc, "wb-parts"), ingredientLadderLine) {
+	if carries(at(desc, "wb-parts"), say(ingredientLadderLine)) {
 		t.Errorf("the ingredient text beside a dropdown that composes the ladder line carries it too: %s", at(desc, "wb-parts"))
 	}
 	// AND THE PACKS TEXT BESIDE THE SAME DROPDOWN KEEPS ITS OWN, because the
 	// sentence on the dropdown is about a list of ingredients it shows and
 	// says nothing about a research taking fewer packs. That is decision 10's
 	// pair and the whole reason the exclusion is by vocabulary.
-	if !strings.Contains(at(desc, "wb-packs"), packsLadderLine) {
+	if !carries(at(desc, "wb-packs"), say(packsLadderLine)) {
 		t.Errorf("the packs text beside the described dropdown lost its ladder line: %s", at(desc, "wb-packs"))
 	}
 
@@ -4275,17 +4389,23 @@ func TestDescribesOnTheTechnologyComposesTheUnmarkedAnswer(t *testing.T) {
 		describedSettings(t, sharedDropdownPlan("tech")), "Describes on the technology")
 }
 
-// THE UNMARKED RIG COMPOSES WHAT IT ALWAYS COMPOSED, pinned byte for byte
-// against the output of the commit before Describes existed, because the whole
-// promise of the field is that a plan which does not use it does not move. The
-// literals were taken from that commit in a worktree and not from this one.
+// THE UNMARKED RIG COMPOSES WHAT IT ALWAYS COMPOSED, pinned sentence by
+// sentence against the output of the commit before Describes existed, because
+// the whole promise of the field is that a plan which does not use it does not
+// move. WHICH LINES AND IN WHICH ORDER is what was taken from that commit; the
+// shape each line is emitted in moved for every plan alike when the sentences
+// became translatable, and the helpers below spell that shape.
 func TestTheUnmarkedSharedDropdownComposesWhatItAlwaysDid(t *testing.T) {
 	want := []describedSetting{
-		{"wb-tier", `["", ["?", ["mod-setting-description.wb-tier"], "wb-tier"], ["", "` + "\n" + `", ["?", ["string-mod-setting.wb-tier-early"], "early"], ": cost of ", ["?", ["technology-name.logistics"], "logistics"]], ["", "` + "\n" + `", ["?", ["string-mod-setting.wb-tier-mid"], "mid"], ": cost of ", ["?", ["technology-name.mining-productivity-4"], "mining-productivity-4"]], "` + "\n" + `The setting below applies instead while it does not say default."]`},
-		{"wb-parts", `["", ["?", ["mod-setting-description.wb-parts"], "wb-parts"], "` + "\n" + `default: 2 steel-plate", "` + "\n" + `An entry your mods lack takes the mod's next name for it or is left out; two landing on one name are added, so what you craft can be shorter than shown.", "` + "\n" + `Internal names, as on the default line, up to 2000 characters. The word none empties the list, so the recipe costs nothing to craft.", "` + "\n" + `Leave this as default and the option chosen above decides; anything else applies instead.", "` + "\n" + `Text this mod cannot use is set aside as though it said default; the reason is in the log or the load error."]`},
-		{"wb-packs", `["", ["?", ["mod-setting-description.wb-packs"], "wb-packs"], "` + "\n" + `default: 1 automation-science-pack", "` + "\n" + `A pack your mods lack takes the mod's next name for it or is left out; two landing on one pack are added, so the research can take fewer packs than shown.", "` + "\n" + `Internal names, as on the default line, up to 2000 characters.", "` + "\n" + `Leave this as default and the option chosen above decides; anything else applies instead.", "` + "\n" + `Text this mod cannot use is set aside as though it said default; the reason is in the log or the load error."]`},
-		{"wb-count", `["", ["?", ["mod-setting-description.wb-count"], "wb-count"], "` + "\n" + `Leave this at 0 and the option chosen above supplies the number; otherwise a whole number up to 100000."]`},
-		{"wb-seconds", `["", ["?", ["mod-setting-description.wb-seconds"], "wb-seconds"], "` + "\n" + `Leave this at 0 and the option chosen above supplies the number; otherwise a whole number up to 600."]`},
+		{"wb-tier", `["", ["?", ["mod-setting-description.wb-tier"], "wb-tier"], ` +
+			wantCostPreset("wb-tier", "early", "logistics") + `, ` +
+			wantCostPreset("wb-tier", "mid", "mining-productivity-4") + wantDropdownSwitch("below") + `]`},
+		{"wb-parts", `["", ["?", ["mod-setting-description.wb-parts"], "wb-parts"], ` + wantDefault("2 steel-plate") +
+			wantTextLadder + wantTextFormat + wantSwitchBy("above") + wantTextFallback + `]`},
+		{"wb-packs", `["", ["?", ["mod-setting-description.wb-packs"], "wb-packs"], ` + wantDefault("1 automation-science-pack") +
+			wantPacksLadder + wantPacksFormat + wantSwitchBy("above") + wantTextFallback + `]`},
+		{"wb-count", `["", ["?", ["mod-setting-description.wb-count"], "wb-count"], ` + wantNumberSwitch("above", "100000") + `]`},
+		{"wb-seconds", `["", ["?", ["mod-setting-description.wb-seconds"], "wb-seconds"], ` + wantNumberSwitch("above", "600") + `]`},
 	}
 	assertSameDescriptions(t, want, describedSettings(t, sharedDropdownPlan("")), "the unmarked rig")
 }
@@ -4308,7 +4428,7 @@ func assertSameDescriptions(t *testing.T, want, got []describedSetting, what str
 // ---------------------------------------------------------------------------
 
 // costDisplayPlan is one cost dropdown with two choices, the first naming a
-// source and the second naming none, so both arms of costPresetTail are on one
+// source and the second naming none, so both arms of costPresetLine are on one
 // screen. display, where it is not empty, goes on the choice at withDisplay.
 func costDisplayPlan(withDisplay int, display string) *Lib {
 	lib := New()
@@ -4455,7 +4575,7 @@ func TestDescribeSettingReplacesTheDescriptionEntry(t *testing.T) {
 	// AND EVERYTHING COMPOSED UNDER THE HEAD IS UNCHANGED, which is what says
 	// the literal replaced the head and nothing else.
 	for _, c := range []describedSetting{
-		{"steelworks-tips-packs", textFallbackLine},
+		{"steelworks-tips-packs", say(textFallbackLine).text("\n")},
 		{"steelworks-tips-count", "\nLeave this at 0 and the option chosen above supplies the number; otherwise a whole number up to 100000."},
 		{"steelworks-tips-tier", "\nThe setting below applies instead while it does not say default."},
 	} {

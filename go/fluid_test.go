@@ -93,7 +93,7 @@ func TestFluidLadderIgnoresAnItemOfTheSameName(t *testing.T) {
 		`extend {type="item", name="steelworks-hardened-steel-plate", icon="__steelworks__/graphics/icons/plate.png", stack_size=50}`,
 		`extend {type="recipe", name="steelworks-hardened-steel-plate", ` +
 			`localised_description=["", ` + descriptionRefIn("recipe", "steelworks-hardened-steel-plate") + `, ` +
-			chunkedParams(ingredientlessNote()+` Changing a recipe empties an assembling machine's input slots of anything the new list does not use.`) + `], ` +
+			noteOf("", ingredientlessNote()) + `], ` +
 			`category="chemistry", enabled=true, ingredients=[], results=[{type="item", name="steelworks-hardened-steel-plate", amount=1}]}`,
 	})
 }

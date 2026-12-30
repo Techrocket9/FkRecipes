@@ -7,6 +7,7 @@
 //! rules about who may read one, and what the data stage does with what the
 //! player wrote.
 
+use crate::phrase::{say, Said};
 use crate::plan::{
     BoolSettingRef, CustomCost, DropdownSettingRef, Ingredient, IngredientChoice,
     IngredientChoices, IngredientsSettingRef, IntSettingRef, ItemSpec, Lib, NumericSpec, Pack,
@@ -111,10 +112,10 @@ fn plan_settings_text_setting_prototypes() {
     assert_composed(
         &transcript(&ops),
         &[
-            r#"extend {type="string-setting", name="steelworks-rivet-ingredients", setting_type="startup", default_value="default", order="aa", auto_trim=true, localised_description=["", ["?", ["mod-setting-description.steelworks-rivet-ingredients"], "steelworks-rivet-ingredients"], "\ndefault: 2 tungsten-plate, 4 steelworks-steel-rivet, 0.5 [fluid=water]"<text tail>]}"#,
-            r#"extend {type="string-setting", name="steelworks-research-packs", setting_type="startup", default_value="default", order="z", auto_trim=true, localised_description=["", ["?", ["mod-setting-description.steelworks-research-packs"], "steelworks-research-packs"], "\ndefault: 1 military-science-pack"<packs tail>]}"#,
-            r#"extend {type="int-setting", name="steelworks-tips-count", setting_type="startup", default_value=30, order="ac", minimum_value=1, maximum_value=100000, localised_description=["", ["?", ["mod-setting-description.steelworks-tips-count"], "steelworks-tips-count"], "\nA whole number from 1 to 100000."]}"#,
-            r#"extend {type="int-setting", name="steelworks-tips-seconds", setting_type="startup", default_value=15, order="ad", minimum_value=1, maximum_value=600, localised_description=["", ["?", ["mod-setting-description.steelworks-tips-seconds"], "steelworks-tips-seconds"], "\nA whole number from 1 to 600."]}"#,
+            r#"extend {type="string-setting", name="steelworks-rivet-ingredients", setting_type="startup", default_value="default", order="aa", auto_trim=true, localised_description=["", ["?", ["mod-setting-description.steelworks-rivet-ingredients"], "steelworks-rivet-ingredients"], <default: 2 tungsten-plate, 4 steelworks-steel-rivet, 0.5 [fluid=water]><text tail>]}"#,
+            r#"extend {type="string-setting", name="steelworks-research-packs", setting_type="startup", default_value="default", order="z", auto_trim=true, localised_description=["", ["?", ["mod-setting-description.steelworks-research-packs"], "steelworks-research-packs"], <default: 1 military-science-pack><packs tail>]}"#,
+            r#"extend {type="int-setting", name="steelworks-tips-count", setting_type="startup", default_value=30, order="ac", minimum_value=1, maximum_value=100000, localised_description=["", ["?", ["mod-setting-description.steelworks-tips-count"], "steelworks-tips-count"], <whole number 1 to 100000>]}"#,
+            r#"extend {type="int-setting", name="steelworks-tips-seconds", setting_type="startup", default_value=15, order="ad", minimum_value=1, maximum_value=600, localised_description=["", ["?", ["mod-setting-description.steelworks-tips-seconds"], "steelworks-tips-seconds"], <whole number 1 to 600>]}"#,
         ],
     );
 }
@@ -138,7 +139,7 @@ fn an_empty_declared_ingredient_list_reads_as_none() {
     assert_composed(
         &transcript(&ops)[..1],
         &[
-            r#"extend {type="string-setting", name="steelworks-rivet-ingredients", setting_type="startup", default_value="default", order="aa", auto_trim=true, localised_description=["", ["?", ["mod-setting-description.steelworks-rivet-ingredients"], "steelworks-rivet-ingredients"], "\ndefault: none"<text tail>]}"#,
+            r#"extend {type="string-setting", name="steelworks-rivet-ingredients", setting_type="startup", default_value="default", order="aa", auto_trim=true, localised_description=["", ["?", ["mod-setting-description.steelworks-rivet-ingredients"], "steelworks-rivet-ingredients"], <default: none><text tail>]}"#,
         ],
     );
 }
@@ -159,7 +160,7 @@ fn an_empty_declared_ingredient_list_reads_as_none() {
 /// and the mirror compares the two transcripts.
 #[test]
 fn the_research_number_sentences_are_the_stated_ones() {
-    let line_of = |ops: &[crate::op::Op], want: &[(&str, &str)]| {
+    let line_of = |ops: &[crate::op::Op], want: &[(&str, String)]| {
         let mut seen = 0;
         for op in ops {
             let crate::op::Op::Extend(proto) = op else {
@@ -176,8 +177,8 @@ fn the_research_number_sentences_are_the_stated_ones() {
                 panic!("{} carries no composed description", name)
             };
             assert_eq!(
-                desc[2],
-                Value::string(expected),
+                render_value(&desc[2]),
+                *expected,
                 "{} does not carry the stated sentence",
                 name
             );
@@ -214,8 +215,14 @@ fn the_research_number_sentences_are_the_stated_ones() {
     line_of(
         &ops,
         &[
-            ("steelworks-tips-count", "\nLeave this at 0 and the option chosen above supplies the number; otherwise a whole number up to 100000."),
-            ("steelworks-tips-seconds", "\nLeave this at 0 and the option chosen above supplies the number; otherwise a whole number up to 600."),
+            (
+                "steelworks-tips-count",
+                want_number_switch("above", "100000"),
+            ),
+            (
+                "steelworks-tips-seconds",
+                want_number_switch("above", "600"),
+            ),
         ],
     );
 
@@ -243,11 +250,8 @@ fn the_research_number_sentences_are_the_stated_ones() {
     line_of(
         &ops,
         &[
-            (
-                "steelworks-tips-count",
-                "\nA whole number from 1 to 100000.",
-            ),
-            ("steelworks-tips-seconds", "\nA whole number from 1 to 600."),
+            ("steelworks-tips-count", want_range("1", "100000")),
+            ("steelworks-tips-seconds", want_range("1", "600")),
         ],
     );
 }
@@ -260,7 +264,7 @@ fn the_research_number_sentences_are_the_stated_ones() {
 fn the_composed_text_lines_are_the_stated_ones() {
     use crate::ingredient_list::MAX_TEXT;
     use crate::settings::{
-        text_format_line, text_ladder_line, DROPDOWN_LADDER_LINE, INGREDIENT_PRESET_HEAD,
+        ingredient_preset_line, text_format_line, text_ladder_line, DROPDOWN_LADDER_LINE,
         TEXT_FALLBACK_LINE,
     };
 
@@ -269,23 +273,23 @@ fn the_composed_text_lines_are_the_stated_ones() {
         "the sentence below and both halves' docs say 2000"
     );
     assert_eq!(
-        text_format_line(false),
+        text_format_line(false).text("\n"),
         "\nInternal names, as on the default line, up to 2000 characters."
     );
     // THE WORD none ON AN INGREDIENT LIST AND NOWHERE ELSE. A packs list
     // refuses it, so the sentence above is the whole packs line and this is the
     // whole ingredient one.
     assert_eq!(
-        text_format_line(true),
+        text_format_line(true).text("\n"),
         "\nInternal names, as on the default line, up to 2000 characters. The word none empties the list, so the recipe costs nothing to craft."
     );
     assert!(
-        !text_format_line(false).contains("none"),
+        !text_format_line(false).text("").contains("none"),
         "a packs setting's format line names the word none: {}",
-        text_format_line(false)
+        text_format_line(false).text("")
     );
     assert_eq!(
-        TEXT_FALLBACK_LINE,
+        say(TEXT_FALLBACK_LINE, &[]).text("\n"),
         "\nText this mod cannot use is set aside as though it said default; the reason is in the log or the load error."
     );
     // BOTH PLACES THE REASON CAN BE, which is the narrow claim this line is
@@ -294,10 +298,10 @@ fn the_composed_text_lines_are_the_stated_ones() {
     // of the two would be false half the time.
     for where_ in ["log", "load error"] {
         assert!(
-            TEXT_FALLBACK_LINE.contains(where_),
+            TEXT_FALLBACK_LINE.text.contains(where_),
             "the fallback line does not name the {}: {}",
             where_,
-            TEXT_FALLBACK_LINE
+            TEXT_FALLBACK_LINE.text
         );
     }
     // THE LADDER, IN ITS THREE VOCABULARIES, and every one of them carries ALL
@@ -309,15 +313,15 @@ fn the_composed_text_lines_are_the_stated_ones() {
     // and one promising only those two says nothing about a merge, which is a
     // number in no tooltip and in no declaration.
     assert_eq!(
-        text_ladder_line(true),
+        text_ladder_line(true).text("\n"),
         "\nAn entry your mods lack takes the mod's next name for it or is left out; two landing on one name are added, so what you craft can be shorter than shown."
     );
     assert_eq!(
-        text_ladder_line(false),
+        text_ladder_line(false).text("\n"),
         "\nA pack your mods lack takes the mod's next name for it or is left out; two landing on one pack are added, so the research can take fewer packs than shown."
     );
     assert_eq!(
-        DROPDOWN_LADDER_LINE,
+        say(DROPDOWN_LADDER_LINE, &[]).text("\n"),
         "\nAn entry your mods lack takes the mod's next name for it or is left out; two landing on one name are added, so an option can craft a shorter list than it shows."
     );
     // AND THE PACKS ARM IS IN THE PACKS VOCABULARY THROUGHOUT, which is what
@@ -327,40 +331,46 @@ fn the_composed_text_lines_are_the_stated_ones() {
     // on a field that prices a research. BOTH DIRECTIONS, because a switch
     // wired backwards passes whichever one is written alone.
     assert!(
-        !text_ladder_line(true).contains("pack"),
+        !text_ladder_line(true).text("").contains("pack"),
         "an ingredient setting's ladder line names a pack: {}",
-        text_ladder_line(true)
+        text_ladder_line(true).text("")
     );
     assert!(
-        text_ladder_line(false).contains("the research can take fewer packs"),
+        text_ladder_line(false)
+            .text("")
+            .contains("the research can take fewer packs"),
         "a packs setting's ladder line does not price a research in packs: {}",
-        text_ladder_line(false)
+        text_ladder_line(false).text("")
     );
     assert!(
-        !text_ladder_line(false).contains("what you craft"),
+        !text_ladder_line(false).text("").contains("what you craft"),
         "a packs setting's ladder line talks about a craft: {}",
-        text_ladder_line(false)
+        text_ladder_line(false).text("")
     );
     // AND THE DROPDOWN ARM DIFFERS FROM THE INGREDIENT TEXT ARM IN ITS CLOSING
     // CLAUSE ALONE, which is the one thing about it a reader can check: the
     // lists it is about are OPTIONS the player is choosing between, so it says
     // what an option crafts rather than what you craft.
     assert!(
-        DROPDOWN_LADDER_LINE.contains("an option can craft"),
+        DROPDOWN_LADDER_LINE.text.contains("an option can craft"),
         "an ingredient dropdown's ladder line does not name the option: {}",
-        DROPDOWN_LADDER_LINE
+        DROPDOWN_LADDER_LINE.text
     );
     assert!(
-        !DROPDOWN_LADDER_LINE.contains("what you craft"),
+        !DROPDOWN_LADDER_LINE.text.contains("what you craft"),
         "an ingredient dropdown's ladder line carries the text setting's closing clause: {}",
-        DROPDOWN_LADDER_LINE
+        DROPDOWN_LADDER_LINE.text
     );
     // A LINE, NOT A SEPARATOR, and the instruction a player acts on opens it.
     // The dropdown label beside this is the consumer's prose and the client
     // truncates it at about 37 characters; the internal names are on their own
     // line so the copyable half of the tooltip is never the truncated half. The
     // words are "to type" rather than "type", which alone reads as the noun.
-    assert_eq!(INGREDIENT_PRESET_HEAD, "\n  to type: ");
+    let Value::Arr(line) = ingredient_preset_line("steelworks-", "tier", "early", "2 steel-plate")
+    else {
+        panic!("a preset line is not a localised string")
+    };
+    assert_eq!(render_value(&line[3]), want_to_type("2 steel-plate"));
 }
 
 /// WHERE THE LADDER LINE SITS, in both compositions that carry it, and that the
@@ -386,44 +396,56 @@ fn the_composed_text_lines_are_the_stated_ones() {
 #[test]
 fn the_ladder_line_sits_under_the_list_it_is_about() {
     use crate::settings::{
-        text_description, text_format_line, text_ladder_line, DROPDOWN_LADDER_LINE,
+        dropdown_switch_line, text_description, text_format_line, text_ladder_line, DEFAULT_LINE,
+        DROPDOWN_LADDER_LINE, TEXT_SWITCH_OWN_LIST,
     };
+    // Whether a composed table holds this sentence as one of its parameters.
+    let holds = |params: &[Value], line: &Said| params.iter().any(|v| says_as(v, line));
 
     // The STANDALONE TEXT composition: default line, ladder line, format line.
     for ingredients in [true, false] {
         let Value::Arr(desc) = text_description(
+            "steelworks-",
             locale_ref(
                 "mod-setting-description",
                 "steelworks-axe-parts",
                 "steelworks-axe-parts",
             ),
             "1 iron-plate",
-            "\nswitch",
+            &say(TEXT_SWITCH_OWN_LIST, &[]),
             ingredients,
             true,
         ) else {
             panic!("the description is not a localised string")
         };
-        assert_eq!(
-            &desc[2..5],
-            &[
-                Value::string("\ndefault: 1 iron-plate"),
-                Value::string(text_ladder_line(ingredients)),
-                Value::Str(text_format_line(ingredients)),
-            ],
-            "ingredients={}: the three lines about the rendered list are out of order",
-            ingredients
-        );
+        for (i, want) in [
+            say(DEFAULT_LINE, &["1 iron-plate"]),
+            text_ladder_line(ingredients),
+            text_format_line(ingredients),
+        ]
+        .iter()
+        .enumerate()
+        {
+            assert!(
+                says_as(&desc[2 + i], want),
+                "ingredients={}: parameter {} is {}, want {:?}",
+                ingredients,
+                2 + i,
+                render_value(&desc[2 + i]),
+                want.text("")
+            );
+        }
         // BESIDE A DROPDOWN: the format line follows the default line with
         // nothing between them, and the ladder line is nowhere in the table.
         let Value::Arr(beside) = text_description(
+            "steelworks-",
             locale_ref(
                 "mod-setting-description",
                 "steelworks-axe-parts",
                 "steelworks-axe-parts",
             ),
             "1 iron-plate",
-            "\nswitch",
+            &say(TEXT_SWITCH_OWN_LIST, &[]),
             ingredients,
             false,
         ) else {
@@ -435,16 +457,13 @@ fn the_ladder_line_sits_under_the_list_it_is_about() {
             "ingredients={}: the default line moved",
             ingredients
         );
-        assert_eq!(
-            beside[3],
-            Value::Str(text_format_line(ingredients)),
+        assert!(
+            says_as(&beside[3], &text_format_line(ingredients)),
             "ingredients={}: the line under the default line is not the format line",
             ingredients
         );
         assert!(
-            !beside
-                .iter()
-                .any(|v| matches!(v, Value::Str(s) if s == text_ladder_line(ingredients))),
+            !holds(&beside, &text_ladder_line(ingredients)),
             "ingredients={}: a text setting beside a dropdown carries the ladder line",
             ingredients
         );
@@ -488,20 +507,25 @@ fn the_ladder_line_sits_under_the_list_it_is_about() {
         panic!("the description is not a localised string")
     };
     let n = desc.len();
-    // The preset line before the two: a table, not a string, which is what
-    // says the ladder line still sits directly under a rendered list.
+    // The preset line before the two, which is what says the ladder line still
+    // sits directly under a rendered list.
     assert!(
-        matches!(desc[n - 3], Value::Arr(_)),
-        "the parameter above the ladder line is not a preset line"
+        render_value(&desc[n - 3]).contains(&want_to_type("3 steel-plate")),
+        "the parameter above the ladder line is not the last preset line: {}",
+        render_value(&desc[n - 3])
     );
-    assert_eq!(
-        &desc[n - 2..],
-        &[
-            Value::string(DROPDOWN_LADDER_LINE),
-            Value::string("\nThe setting below applies instead while it does not say default."),
-        ],
-        "the two trailing lines are out of order"
-    );
+    for (i, want) in [say(DROPDOWN_LADDER_LINE, &[]), dropdown_switch_line(false)]
+        .iter()
+        .enumerate()
+    {
+        assert!(
+            says_as(&desc[n - 2 + i], want),
+            "trailing parameter {} is {}, want {:?}",
+            i,
+            render_value(&desc[n - 2 + i]),
+            want.text("")
+        );
+    }
     // AND THE TEXT SETTING BESIDE IT SAYS NOTHING ABOUT A LADDER, which is the
     // same rule read off a real plan rather than off a hand-built composition.
     let crate::op::Op::Extend(proto) = &ops[1] else {
@@ -512,9 +536,7 @@ fn the_ladder_line_sits_under_the_list_it_is_about() {
         panic!("the description is not a localised string")
     };
     assert!(
-        !text_desc
-            .iter()
-            .any(|v| matches!(v, Value::Str(s) if s == text_ladder_line(true))),
+        !holds(&text_desc, &text_ladder_line(true)),
         "the text setting beside the dropdown carries the ladder line"
     );
 
@@ -542,22 +564,20 @@ fn the_ladder_line_sits_under_the_list_it_is_about() {
     };
     // UNDER ITS OWN DEFAULT LINE, the same placement the standalone shape has,
     // because that line is the list this one is about.
-    assert_eq!(
-        packs_desc[3],
-        Value::string(text_ladder_line(false)),
-        "the line under the packs default line is not the ladder line"
+    assert!(
+        says_as(&packs_desc[3], &text_ladder_line(false)),
+        "the line under the packs default line is not the ladder line: {}",
+        render_value(&packs_desc[3])
     );
     // AND THE COST DROPDOWN CARRIES NONE OF THE THREE, which is what says the
     // line did not simply move to the other field.
     for line in [
         text_ladder_line(true),
         text_ladder_line(false),
-        DROPDOWN_LADDER_LINE,
+        say(DROPDOWN_LADDER_LINE, &[]),
     ] {
         assert!(
-            !tier_desc
-                .iter()
-                .any(|v| matches!(v, Value::Str(s) if s == line)),
+            !holds(&tier_desc, &line),
             "the cost dropdown carries a ladder line"
         );
     }
@@ -580,9 +600,7 @@ fn the_ladder_line_sits_under_the_list_it_is_about() {
         panic!("the description is not a localised string")
     };
     assert!(
-        !shared_drop
-            .iter()
-            .any(|v| matches!(v, Value::Str(s) if s == DROPDOWN_LADDER_LINE)),
+        !holds(&shared_drop, &say(DROPDOWN_LADDER_LINE, &[])),
         "the shared dropdown composes the ladder line after all, so this rig proves nothing"
     );
     let crate::op::Op::Extend(proto) = &ops[1] else {
@@ -593,9 +611,7 @@ fn the_ladder_line_sits_under_the_list_it_is_about() {
         panic!("the description is not a localised string")
     };
     assert!(
-        shared_text
-            .iter()
-            .any(|v| matches!(v, Value::Str(s) if s == text_ladder_line(true))),
+        holds(&shared_text, &text_ladder_line(true)),
         "the text setting beside a dropdown that composes no ladder line carries none either"
     );
 }
@@ -777,7 +793,7 @@ fn plan_settings_composes_a_dropdown_with_a_custom_arm() {
     assert_composed(
         &transcript(&ops)[..1],
         &[
-            r#"extend {type="string-setting", name="steelworks-quench-medium", setting_type="startup", default_value="water", order="aa", allowed_values=["water", "oil"], localised_description=["", ["?", ["mod-setting-description.steelworks-quench-medium"], "steelworks-quench-medium"], ["", "\n", ["?", ["string-mod-setting.steelworks-quench-medium-water"], "water"], "\n  to type: 2 steel-plate, 10 [fluid=water]"], ["", "\n", ["?", ["string-mod-setting.steelworks-quench-medium-oil"], "oil"], "\n  to type: 3 steel-plate"], "\nAn entry your mods lack takes the mod's next name for it or is left out; two landing on one name are added, so an option can craft a shorter list than it shows.", "\nThe setting below applies instead while it does not say default."]}"#,
+            r#"extend {type="string-setting", name="steelworks-quench-medium", setting_type="startup", default_value="water", order="aa", allowed_values=["water", "oil"], localised_description=["", ["?", ["mod-setting-description.steelworks-quench-medium"], "steelworks-quench-medium"], ["", "\n", ["?", ["string-mod-setting.steelworks-quench-medium-water"], "water"], <to type: 2 steel-plate, 10 [fluid=water]>], ["", "\n", ["?", ["string-mod-setting.steelworks-quench-medium-oil"], "oil"], <to type: 3 steel-plate>], <dropdown ladder>, <setting below>]}"#,
         ],
     );
 }
@@ -823,8 +839,7 @@ fn a_bare_ingredient_dropdown_composes_the_ladder_line_alone() {
     assert_composed(
         &transcript(&ops)[..1],
         &[
-            r#"extend {type="string-setting", name="steelworks-quench-medium", setting_type="startup", default_value="water", order="aa", allowed_values=["water", "oil"], localised_description=["", ["?", ["mod-setting-description.steelworks-quench-medium"], "steelworks-quench-medium"], "
-An entry your mods lack takes the mod's next name for it or is left out; two landing on one name are added, so an option can craft a shorter list than it shows."]}"#,
+            r#"extend {type="string-setting", name="steelworks-quench-medium", setting_type="startup", default_value="water", order="aa", allowed_values=["water", "oil"], localised_description=["", ["?", ["mod-setting-description.steelworks-quench-medium"], "steelworks-quench-medium"], <dropdown ladder>]}"#,
         ],
     );
 
@@ -846,7 +861,7 @@ An entry your mods lack takes the mod's next name for it or is left out; two lan
 /// THE TWO SWITCH LINES FOLLOW THE EMITTED ORDER, NOT THE DECLARATION ORDER.
 ///
 /// EVERY OTHER FIXTURE IN THIS FILE DECLARES THE DROPDOWN FIRST, so
-/// `relative_order` answers "above" on the text side and "below" on the
+/// `sits_above` answers "above" on the text side and "below" on the
 /// dropdown side in all of them, and a pair of hard-coded constants would pass
 /// every one. This is the other half of its domain, and the words it produces
 /// here appear nowhere else in the repository: a LEGACY dropdown carrying the
@@ -894,8 +909,8 @@ fn the_switch_lines_follow_the_emitted_order() {
     assert_composed(
         &transcript(&ops),
         &[
-            r#"extend {type="string-setting", name="steelworks-quench-ingredients", setting_type="startup", default_value="default", order="aa", auto_trim=true, localised_description=["", ["?", ["mod-setting-description.steelworks-quench-ingredients"], "steelworks-quench-ingredients"], "\ndefault: 2 steel-plate"<text tail below>]}"#,
-            r#"extend {type="string-setting", name="steelworks-quench-medium", setting_type="startup", default_value="water", order="z", allowed_values=["water", "oil"], localised_description=["", ["?", ["mod-setting-description.steelworks-quench-medium"], "steelworks-quench-medium"], ["", "\n", ["?", ["string-mod-setting.steelworks-quench-medium-water"], "water"], "\n  to type: 2 steel-plate"], ["", "\n", ["?", ["string-mod-setting.steelworks-quench-medium-oil"], "oil"], "\n  to type: 3 steel-plate"], "\nAn entry your mods lack takes the mod's next name for it or is left out; two landing on one name are added, so an option can craft a shorter list than it shows.", "\nThe setting above applies instead while it does not say default."]}"#,
+            r#"extend {type="string-setting", name="steelworks-quench-ingredients", setting_type="startup", default_value="default", order="aa", auto_trim=true, localised_description=["", ["?", ["mod-setting-description.steelworks-quench-ingredients"], "steelworks-quench-ingredients"], <default: 2 steel-plate><text tail below>]}"#,
+            r#"extend {type="string-setting", name="steelworks-quench-medium", setting_type="startup", default_value="water", order="z", allowed_values=["water", "oil"], localised_description=["", ["?", ["mod-setting-description.steelworks-quench-medium"], "steelworks-quench-medium"], ["", "\n", ["?", ["string-mod-setting.steelworks-quench-medium-water"], "water"], <to type: 2 steel-plate>], ["", "\n", ["?", ["string-mod-setting.steelworks-quench-medium-oil"], "oil"], <to type: 3 steel-plate>], <dropdown ladder>, <setting above>]}"#,
         ],
     );
 }
@@ -959,7 +974,7 @@ fn plan_settings_composes_a_cost_dropdown_with_a_custom_arm() {
     assert_composed(
         &transcript(&ops)[..1],
         &[
-            r#"extend {type="string-setting", name="steelworks-tips-research-tier", setting_type="startup", default_value="projectile", order="aa", allowed_values=["projectile", "military"], localised_description=["", ["?", ["mod-setting-description.steelworks-tips-research-tier"], "steelworks-tips-research-tier"], ["", "\n", ["?", ["string-mod-setting.steelworks-tips-research-tier-projectile"], "projectile"], ": cost of ", ["?", ["technology-name.tungsten-hardening"], "tungsten-hardening"]], ["", "\n", ["?", ["string-mod-setting.steelworks-tips-research-tier-military"], "military"], ": cost of ", ["?", ["technology-name.logistics-3"], "logistics-3"]], "\nThe setting below applies instead while it does not say default."]}"#,
+            r#"extend {type="string-setting", name="steelworks-tips-research-tier", setting_type="startup", default_value="projectile", order="aa", allowed_values=["projectile", "military"], localised_description=["", ["?", ["mod-setting-description.steelworks-tips-research-tier"], "steelworks-tips-research-tier"], <cost steelworks-tips-research-tier projectile tungsten-hardening>, <cost steelworks-tips-research-tier military logistics-3>, <setting below>]}"#,
         ],
     );
 }
@@ -1005,7 +1020,7 @@ fn a_cost_preset_with_no_source_reads_as_the_fallback() {
     assert_composed(
         &transcript(&ops)[..1],
         &[
-            r#"extend {type="string-setting", name="steelworks-tier", setting_type="startup", default_value="cheap", order="aa", allowed_values=["cheap"], localised_description=["", ["?", ["mod-setting-description.steelworks-tier"], "steelworks-tier"], ["", "\n", ["?", ["string-mod-setting.steelworks-tier-cheap"], "cheap"], ": the fallback cost"], "\nThe setting below applies instead while it does not say default."]}"#,
+            r#"extend {type="string-setting", name="steelworks-tier", setting_type="startup", default_value="cheap", order="aa", allowed_values=["cheap"], localised_description=["", ["?", ["mod-setting-description.steelworks-tier"], "steelworks-tier"], <cost steelworks-tier cheap>, <setting below>]}"#,
         ],
     );
 }
@@ -1020,7 +1035,7 @@ fn a_cost_preset_with_no_source_reads_as_the_fallback() {
 /// modpack without that technology shows is the engine's missing-key MARKER,
 /// `Unknown key: "technology-name.tungsten-hardening"`, not the bare name; the
 /// measured shape is the note on `Lib::check_locale`, and the trade is stated
-/// on `cost_preset_tail`.
+/// on `cost_preset_line`.
 ///
 /// The whole nested value is asserted, because the two shapes differ by a
 /// parameter: a choice with a source ends in the words and the name table,
@@ -1079,53 +1094,30 @@ fn a_cost_preset_names_its_source_by_its_localised_name() {
     let crate::op::Op::Extend(proto) = &ops[0] else {
         panic!("the first op is not the dropdown")
     };
+    let tier = "steelworks-tips-research-tier";
     assert_eq!(
-        field(proto, "localised_description").expect("no description"),
-        Value::Arr(vec![
-            Value::string(""),
-            wrapped(
-                "mod-setting-description.steelworks-tips-research-tier",
-                "steelworks-tips-research-tier"
-            ),
-            // FIVE PARAMETERS: the concatenating key, the newline, the
-            // dropdown's own label, the words, and the technology's name key.
-            // Each key rides inside the alternatives form with its raw
-            // fallback LAST, which is what keeps an undefined key from taking
-            // the whole tooltip.
-            Value::Arr(vec![
-                Value::string(""),
-                Value::string("\n"),
-                wrapped(
-                    "string-mod-setting.steelworks-tips-research-tier-projectile",
-                    "projectile"
-                ),
-                Value::string(": cost of "),
-                wrapped("technology-name.tungsten-hardening", "tungsten-hardening"),
-            ]),
-            // The FIRST rung is the one named; the rest are what a modpack
-            // missing it falls back to.
-            Value::Arr(vec![
-                Value::string(""),
-                Value::string("\n"),
-                wrapped(
-                    "string-mod-setting.steelworks-tips-research-tier-military",
-                    "military"
-                ),
-                Value::string(": cost of "),
-                wrapped("technology-name.logistics-3", "logistics-3"),
-            ]),
-            // FOUR: nothing to name, so nothing is nested.
-            Value::Arr(vec![
-                Value::string(""),
-                Value::string("\n"),
-                wrapped(
-                    "string-mod-setting.steelworks-tips-research-tier-cheap",
-                    "cheap"
-                ),
-                Value::string(": the fallback cost"),
-            ]),
-            Value::string("\nThe setting below applies instead while it does not say default."),
-        ]),
+        render_value(&field(proto, "localised_description").expect("no description")),
+        alloc::format!(
+            "[\"\", {}]",
+            [
+                render_value(&wrapped(
+                    "mod-setting-description.steelworks-tips-research-tier",
+                    tier
+                )),
+                // TWO VALUES: the dropdown's own label and the technology's
+                // name. Each rides inside the alternatives form with its raw
+                // fallback LAST, which is what keeps an undefined key from
+                // taking the whole tooltip.
+                want_cost_preset(tier, "projectile", "tungsten-hardening"),
+                // The FIRST rung is the one named; the rest are what a modpack
+                // missing it falls back to.
+                want_cost_preset(tier, "military", "logistics-3"),
+                // ONE: nothing to name, so the sentence is another one.
+                want_cost_preset(tier, "cheap", ""),
+                want_dropdown_switch("below"),
+            ]
+            .join(", ")
+        ),
         "the composed description is not the shape the engine renders"
     );
 }
@@ -1146,38 +1138,9 @@ fn a_cost_preset_names_its_source_by_its_localised_name() {
 /// it goes under the LAST preset rather than between two of them.
 #[test]
 fn an_ingredient_description_nests_past_seventeen_presets() {
-    let composed = |presets: usize| -> Value {
-        let mut lib = Lib::new();
-        let values: Vec<String> = (0..presets).map(|i| alloc::format!("p{}", i)).collect();
-        let refs: Vec<&str> = values.iter().map(|v| v.as_str()).collect();
-        let setting = lib.dropdown_setting_needing_locale("tier", "p0", &refs);
-        let plate = lib.item("hardened-steel-plate", ItemSpec::default());
-        let text = lib.ingredients_setting("parts", vec![Ingredient::named(1, "iron-plate", &[])]);
-        lib.recipe(
-            plate,
-            RecipeSpec {
-                ingredients_by: Some(IngredientChoices {
-                    describes: false,
-                    setting,
-                    choices: (0..presets)
-                        .map(|i| IngredientChoice {
-                            value: alloc::format!("p{}", i),
-                            ingredients: vec![Ingredient::named(1, "iron-plate", &[])],
-                        })
-                        .collect(),
-                }),
-                ingredients_from: Some(text),
-                ..Default::default()
-            },
-        );
-        let ops = lib.plan_settings(&settings_world()).expect("plan refused");
-        match &ops[0] {
-            crate::op::Op::Extend(proto) => {
-                field(proto, "localised_description").expect("no description")
-            }
-            _ => panic!("the first op is not the dropdown"),
-        }
-    };
+    use crate::settings::{dropdown_switch_line, DROPDOWN_LADDER_LINE};
+
+    let composed = ingredient_dropdown_description;
 
     // Seventeen presets: the key plus seventeen lines plus the ladder line plus
     // the switch line is twenty parameters, the measured ceiling, and nothing
@@ -1188,14 +1151,14 @@ fn an_ingredient_description_nests_past_seventeen_presets() {
     assert_eq!(flat.len(), 21, "seventeen presets did not stay flat");
     // THE TWO TRAILING LINES IN THE ORDER THE DOC COMMENTS CLAIM: the ladder
     // line under the last list, and the switch line last.
-    assert_eq!(
-        &flat[flat.len() - 2..],
-        &[
-            Value::string("\nAn entry your mods lack takes the mod's next name for it or is left out; two landing on one name are added, so an option can craft a shorter list than it shows."),
-            Value::string("\nThe setting below applies instead while it does not say default."),
-        ],
-        "the two trailing lines are not the ladder line and the switch line"
-    );
+    let trailing = [say(DROPDOWN_LADDER_LINE, &[]), dropdown_switch_line(false)];
+    for (got, want) in flat[flat.len() - 2..].iter().zip(&trailing) {
+        assert!(
+            says_as(got, want),
+            "the two trailing lines are not the ladder line and the switch line: {}",
+            render_value(got)
+        );
+    }
 
     // Eighteen: the level keeps the first nineteen parameters and hands the
     // rest to a nested group in the twentieth slot.
@@ -1215,15 +1178,15 @@ fn an_ingredient_description_nests_past_seventeen_presets() {
         3,
         "the nested group does not hold what the level could not"
     );
-    assert_eq!(
-        group[1],
-        Value::string("\nAn entry your mods lack takes the mod's next name for it or is left out; two landing on one name are added, so an option can craft a shorter list than it shows."),
-        "the nested group does not open with the ladder line"
+    assert!(
+        says_as(&group[1], &trailing[0]),
+        "the nested group does not open with the ladder line: {}",
+        render_value(&group[1])
     );
-    assert_eq!(
-        group[2],
-        Value::string("\nThe setting below applies instead while it does not say default."),
-        "the nested group does not end with the switch line"
+    assert!(
+        says_as(&group[2], &trailing[1]),
+        "the nested group does not end with the switch line: {}",
+        render_value(&group[2])
     );
 
     // And two presets further, the group holds a preset LINE as well, which is
@@ -1236,94 +1199,170 @@ fn an_ingredient_description_nests_past_seventeen_presets() {
     };
     assert_eq!(group.len(), 5, "the nested group is not five elements wide");
     assert!(
-        matches!(group[1], Value::Arr(_)),
-        "the nested group's first member is not a preset line"
+        render_value(&group[1]).contains(&want_to_type("1 iron-plate")),
+        "the nested group's first member is not a preset line: {}",
+        render_value(&group[1])
     );
 }
 
-/// THE COST DROPDOWN NESTS THE SAME WAY, and this is the pin that says the
-/// five-parameter preset line did not change that. A line is ONE parameter of
-/// the group above it however many tables sit inside it, so the technology's
-/// name table costs the ceiling nothing.
+/// How far down the composition goes as the ENGINE counts it, the value handed
+/// in being level one and twenty being the most it takes.
 ///
-/// THE NAME TABLE IS A SIBLING OF THE LABEL, not a level under it: both are
-/// direct children of the preset line, so the deepest table in a flat
-/// description is FOUR levels down, which is the three that composition had
-/// before `locale_ref` plus the one level every wrapper spends, nowhere near
-/// the twenty the engine takes.
-#[test]
-fn a_cost_dropdown_description_nests_past_nineteen_presets() {
-    let composed = |presets: usize| -> Value {
-        let mut lib = Lib::new();
-        let values: Vec<String> = (0..presets).map(|i| alloc::format!("t{}", i)).collect();
-        let refs: Vec<&str> = values.iter().map(|v| v.as_str()).collect();
-        let setting = lib.dropdown_setting_needing_locale("tier", "t0", &refs);
-        let packs = lib.packs_setting("tips-packs", vec![Pack::new("automation-science-pack", 1)]);
-        let count = lib.int_setting("tips-count", 0, NumericSpec::between(0.0, 100000.0));
-        let seconds = lib.int_setting("tips-seconds", 0, NumericSpec::between(0.0, 600.0));
-        lib.technology(
-            "hardened-tips",
-            TechSpec {
-                cost_by: Some(crate::plan::CostChoices {
-                    describes: false,
-                    setting,
-                    choices: (0..presets)
-                        .map(|i| crate::plan::CostChoice {
-                            display: String::new(),
-                            value: alloc::format!("t{}", i),
-                            sources: vec![alloc::format!("source-{}", i)],
-                        })
-                        .collect(),
-                    fallback: UnitSpec {
-                        count: 200,
-                        seconds: 30.0,
-                        packs: vec![Pack::new("automation-science-pack", 1)],
-                    },
-                }),
-                cost_from: Some(CustomCost {
-                    packs,
-                    count,
-                    seconds,
-                }),
-                ..Default::default()
-            },
-        );
-        let ops = lib.plan_settings(&settings_world()).expect("plan refused");
-        match &ops[0] {
-            crate::op::Op::Extend(proto) => {
-                field(proto, "localised_description").expect("no description")
-            }
-            _ => panic!("the first op is not the dropdown"),
-        }
-    };
+/// A PARAMETER IS A LEVEL AND A TABLE'S FIRST ELEMENT IS NOT. That is what the
+/// probes say together, on 2.1.28 with `--dump-prototype-locale`: nineteen
+/// concatenating tables around one string load and twenty do not, and the two
+/// dropdown shapes below load at 284 presets and refuse at 285 with "Too deep
+/// recursion", which is this count reaching twenty and passing it.
+///
+/// IT IS THE RUST TWIN OF go/customize_test.go's `deepestLevel`, and the two
+/// assert the same numbers over the same rigs.
+pub(crate) fn deepest_level(v: &Value, depth: usize) -> usize {
+    let Value::Arr(items) = v else { return depth };
+    items
+        .iter()
+        .skip(1)
+        .map(|item| deepest_level(item, depth + 1))
+        .max()
+        .unwrap_or(depth)
+}
 
-    // How far down the deepest TABLE sits, counting the description itself as
-    // level one. Tables are what the engine counts; a string is not a level.
-    fn deepest_table(v: &Value, depth: usize) -> usize {
-        match v {
-            Value::Arr(items) => items
-                .iter()
-                .map(|item| deepest_table(item, depth + 1))
-                .max()
-                .unwrap_or(0)
-                .max(depth),
-            _ => 0,
+/// The engine's other ceiling, beside the twenty parameters a table takes.
+pub(crate) const MAX_LOCALISED_LEVELS: usize = 20;
+
+/// The composed description of a cost dropdown at a preset count of the
+/// caller's choosing, and of an ingredient dropdown below it.
+fn cost_dropdown_description(presets: usize) -> Value {
+    let mut lib = Lib::new();
+    let values: Vec<String> = (0..presets).map(|i| alloc::format!("tier{}", i)).collect();
+    let refs: Vec<&str> = values.iter().map(|v| v.as_str()).collect();
+    let setting = lib.dropdown_setting_needing_locale("tips-tier", "tier0", &refs);
+    let packs = lib.packs_setting("tips-packs", vec![Pack::new("automation-science-pack", 1)]);
+    let count = lib.int_setting("tips-count", 0, NumericSpec::between(0.0, 100000.0));
+    let seconds = lib.int_setting("tips-seconds", 0, NumericSpec::between(0.0, 600.0));
+    lib.technology(
+        "hardened-tips",
+        TechSpec {
+            cost_by: Some(crate::plan::CostChoices {
+                describes: false,
+                setting,
+                choices: (0..presets)
+                    .map(|i| crate::plan::CostChoice {
+                        display: String::new(),
+                        value: alloc::format!("tier{}", i),
+                        sources: vec![alloc::format!("source{}", i)],
+                    })
+                    .collect(),
+                fallback: UnitSpec {
+                    count: 200,
+                    seconds: 30.0,
+                    packs: vec![Pack::new("automation-science-pack", 1)],
+                },
+            }),
+            cost_from: Some(CustomCost {
+                packs,
+                count,
+                seconds,
+            }),
+            ..Default::default()
+        },
+    );
+    first_description(&lib)
+}
+
+fn ingredient_dropdown_description(presets: usize) -> Value {
+    let mut lib = Lib::new();
+    let values: Vec<String> = (0..presets).map(|i| alloc::format!("p{}", i)).collect();
+    let refs: Vec<&str> = values.iter().map(|v| v.as_str()).collect();
+    let setting = lib.dropdown_setting_needing_locale("tier", "p0", &refs);
+    let plate = lib.item("hardened-steel-plate", ItemSpec::default());
+    let text = lib.ingredients_setting("parts", vec![Ingredient::named(1, "iron-plate", &[])]);
+    lib.recipe(
+        plate,
+        RecipeSpec {
+            ingredients_by: Some(IngredientChoices {
+                describes: false,
+                setting,
+                choices: (0..presets)
+                    .map(|i| IngredientChoice {
+                        value: alloc::format!("p{}", i),
+                        ingredients: vec![Ingredient::named(1, "iron-plate", &[])],
+                    })
+                    .collect(),
+            }),
+            ingredients_from: Some(text),
+            ..Default::default()
+        },
+    );
+    first_description(&lib)
+}
+
+fn first_description(lib: &Lib) -> Value {
+    let ops = lib.plan_settings(&settings_world()).expect("plan refused");
+    match &ops[0] {
+        crate::op::Op::Extend(proto) => {
+            field(proto, "localised_description").expect("no description")
         }
+        _ => panic!("the first op is not the dropdown"),
     }
-    // Two presets, so nothing nests: description, preset line, the wrapper
-    // around the technology name, and the name table inside it. The fourth
-    // level is the one every `locale_ref` spends, against twenty the engine
-    // takes.
+}
+
+/// Every parameter of a composed description with the nesting taken back out,
+/// so a line is found wherever the fill put it.
+fn grouped_params(v: &Value) -> Vec<Value> {
+    let Value::Arr(items) = v else {
+        panic!("the description is not a localised string")
+    };
+    let mut params = items[1..].to_vec();
+    if params.len() < 20 {
+        return params;
+    }
+    // A nested group and not a line of its own: a line's second slot is the
+    // line break it opens with.
+    let nested = matches!(params.last(), Some(Value::Arr(g))
+        if g[0] == Value::string("") && g[1] != Value::string("\n"));
+    if nested {
+        let last = params.pop().expect("no last parameter");
+        params.extend(grouped_params(&last));
+    }
+    params
+}
+
+/// PAST EIGHTEEN PRESETS THE COMPOSITION NESTS, AND A PRESET LINE IS WHAT IT
+/// NESTS. A preset line is ONE parameter of the group above it however many
+/// tables sit inside it, so a line that became a translatable sentence with a
+/// fallback beside it moved no fill point at all.
+///
+/// WHAT IT DID MOVE IS THE DEPTH. A flat cost description is SIX levels deep:
+/// the description, the alternatives wrapper around the line, the group that
+/// holds the line break, the key with its values, the wrapper around a value,
+/// and the value's own key. It was four before the line had a key.
+#[test]
+fn a_cost_dropdown_description_nests_past_eighteen_presets() {
+    use crate::settings::dropdown_switch_line;
+
     assert_eq!(
-        deepest_table(&composed(2), 1),
-        4,
-        "a flat cost description is not four tables deep"
+        deepest_level(&cost_dropdown_description(2), 1),
+        6,
+        "a flat cost description is not six levels deep"
+    );
+
+    // EIGHTEEN IS THE FILL POINT: the key, eighteen presets and the switch line
+    // are the twenty parameters one table takes.
+    let Value::Arr(flat) = cost_dropdown_description(18) else {
+        panic!("the description is not a localised string")
+    };
+    assert_eq!(flat.len(), 21, "eighteen presets did not stay flat");
+    assert!(
+        says_as(&flat[20], &dropdown_switch_line(false)),
+        "eighteen presets did not stay flat: {}",
+        render_value(&flat[20])
     );
 
     // MEASURED (2.0.77): twenty parameters load and twenty-one refuse. The
     // consumer's own description key is the first, so a level holds at most
     // twenty-one slots counting the empty key that concatenates them.
-    let description = composed(21);
+    let presets = 21;
+    let description = cost_dropdown_description(presets);
     let Value::Arr(top) = &description else {
         panic!("the description is not a localised string")
     };
@@ -1339,34 +1378,63 @@ fn a_cost_dropdown_description_nests_past_nineteen_presets() {
         "the nested group does not hold what the level could not"
     );
 
-    fn walk(v: &Value, depth: usize, lines: &mut usize) {
-        let Value::Arr(items) = v else { return };
-        assert!(
-            items.len() <= 21,
-            "a level holds {} parameters, want at most 21",
-            items.len()
+    // EVERY LINE IS THERE, IN ORDER, WHATEVER GROUP IT LANDED IN.
+    let lines: Vec<String> = grouped_params(&description)
+        .iter()
+        .map(render_value)
+        .filter(|line| line.contains("fkrecipes.preset-cost"))
+        .collect();
+    assert_eq!(
+        lines.len(),
+        presets,
+        "the description holds {} preset lines",
+        lines.len()
+    );
+    for (i, line) in lines.iter().enumerate() {
+        assert_eq!(
+            *line,
+            want_cost_preset(
+                "steelworks-tips-tier",
+                &alloc::format!("tier{}", i),
+                &alloc::format!("source{}", i)
+            ),
+            "preset line {}",
+            i
         );
-        assert!(depth <= 20, "the nesting is deeper than the engine takes");
-        // A preset line rather than a group: the newline in the second slot is
-        // what tells them apart, and a line is counted rather than descended
-        // into.
-        if items.len() > 1 && items[1] == Value::string("\n") {
-            *lines += 1;
-            assert_eq!(
-                items.len(),
-                5,
-                "a cost preset line holds {} parameters, want 5",
-                items.len()
-            );
-            return;
-        }
-        for item in items {
-            walk(item, depth + 1, lines);
-        }
     }
-    let mut lines = 0usize;
-    walk(&description, 1, &mut lines);
-    assert_eq!(lines, 21, "the description holds {} preset lines", lines);
+}
+
+/// HOW MANY PRESETS A DROPDOWN CAN HOLD, which is the depth ceiling met from
+/// above: every nineteen presets past the first level cost one level more.
+///
+/// 284 ON BOTH KINDS, AND BOTH ARE MEASURED: on 2.1.28 the shape this composes
+/// loads at 284 and refuses the settings stage at 285 with "Too deep recursion".
+/// A preset's line is five levels deep on either kind. An ingredient dropdown
+/// carries a ladder line more, which costs it no level at this count and would at
+/// another, so the two agree here without having to.
+///
+/// WHAT IS ASSERTED IS THE COUNT EACH COMPOSITION REACHES, so a shape that grows
+/// a level is a number that moves here rather than a mod that stops loading.
+#[test]
+fn a_dropdown_stays_inside_the_depth_ceiling_to_284_presets() {
+    type Composed = fn(usize) -> Value;
+    let kinds: [(&str, Composed); 2] = [
+        ("cost", cost_dropdown_description),
+        ("ingredient", ingredient_dropdown_description),
+    ];
+    for (kind, composed) in kinds {
+        assert_eq!(
+            deepest_level(&composed(284), 1),
+            MAX_LOCALISED_LEVELS,
+            "a {} dropdown of 284 presets does not reach exactly the engine's ceiling",
+            kind
+        );
+        assert!(
+            deepest_level(&composed(285), 1) > MAX_LOCALISED_LEVELS,
+            "a {} dropdown of 285 presets fits; the engine refuses it, so the count here is wrong",
+            kind
+        );
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -2846,7 +2914,7 @@ fn a_language_refusal_becomes_a_fallback_line() {
 /// ERROR line and a trailing note exactly as a research the game left with no
 /// science pack does. A free craft SOMEBODY chose is a declaration or a typed
 /// word, and both are disclosed where the choice was made: the author's own
-/// declaration, and `INGREDIENT_NONE_CLAUSE` on the field the player typed into.
+/// declaration, and `INGREDIENT_FORMAT` on the field the player typed into.
 /// Writing the note there would be telling a player their own instruction had
 /// degraded.
 ///
@@ -2875,10 +2943,7 @@ fn an_emptied_recipe_says_so_and_a_deliberate_one_does_not() {
     let note = alloc::format!(
         r#"localised_description=["", {}, {}], "#,
         description_ref_in("recipe", "steelworks-hardened-steel-plate"),
-        chunked_params(&alloc::format!(
-            "{} Changing a recipe empties an assembling machine's input slots of anything the new list does not use.",
-            crate::data::ingredientless_note()
-        )),
+        note_of("", &crate::data::ingredientless_note()),
     );
 
     // THE ENVIRONMENT EMPTIED IT: the declared entry's whole ladder was put to
@@ -3324,9 +3389,9 @@ fn a_setting_overrides_the_fallback_tier() {
             "log fkrecipes: hardened-tips: no source for the cheap cost carries a unit, so the fallback cost applies and the technology has no prerequisite",
             "log fkrecipes: steelworks-hardened-tips takes its research cost from steelworks-tips-packs: count 45, time 30, packs 1 automation-science-pack; the steelworks-tips-research-tier choice cheap supplies what the settings leave at default",
             &alloc::format!(
-                r#"extend {{type="technology", name="steelworks-hardened-tips", localised_description=["", {}, "{}"], unit={{count=45, time=30, ingredients=[["automation-science-pack", 1]]}}}}"#,
+                r#"extend {{type="technology", name="steelworks-hardened-tips", localised_description=["", {}, {}], unit={{count=45, time=30, ingredients=[["automation-science-pack", 1]]}}}}"#,
                 description_ref_in("technology", "steelworks-hardened-tips"),
-                UNPRICED_TOOLTIP
+                unpriced_tooltip()
             ),
         ],
     );
@@ -4333,9 +4398,9 @@ fn fallback_note_shape() {
     use crate::data::fallback_note;
 
     let head = "The stored value of mymod-parts could not be used, so the game loaded as though that setting had been left alone. The reason is in the log.";
-    assert_eq!(fallback_note("mymod-parts", false), head);
+    assert_eq!(fallback_note("mymod-parts", false).text(""), head);
     assert_eq!(
-        fallback_note("mymod-parts", true),
+        fallback_note("mymod-parts", true).text(""),
         alloc::format!("{} Changing a recipe empties an assembling machine's input slots of anything the new list does not use.", head)
     );
 }
@@ -4408,10 +4473,10 @@ fn a_fallback_note_joins_the_authors_own_description() {
             "log fkrecipes: steelworks-riveting takes its research cost from steelworks-rivet-packs: count 20, time 10, packs 1 automation-science-pack",
             r#"extend {type="item", name="steelworks-steel-rivet", localised_description=["", "A small steel rivet."], stack_size=50}"#,
             &(String::from(r#"extend {type="recipe", name="steelworks-steel-rivet-forging", localised_description=["", "Forged from plate.", "#)
-                + &chunked_params(&(String::from("\n") + &crate::data::fallback_note("steelworks-rivet-ingredients", true)))
+                + &note_of("\n", &crate::data::fallback_note("steelworks-rivet-ingredients", true))
                 + r#"], enabled=true, ingredients=[{type="item", name="steel-plate", amount=2}], results=[{type="item", name="steelworks-steel-rivet", amount=1}]}"#),
             &(String::from(r#"extend {type="technology", name="steelworks-riveting", localised_description=["", "Teaches riveting.", "#)
-                + &chunked_params(&(String::from("\n") + &crate::data::fallback_note("steelworks-rivet-packs", false)))
+                + &note_of("\n", &crate::data::fallback_note("steelworks-rivet-packs", false))
                 + r#"], unit={count=20, time=10, ingredients=[["automation-science-pack", 1]]}}"#),
         ],
     );
@@ -4422,20 +4487,19 @@ fn a_fallback_note_joins_the_authors_own_description() {
 // the raw fallback is last.
 // ---------------------------------------------------------------------------
 
-/// Every locale section this library composes a key under AT THE SETTINGS
-/// STAGE. Written out rather than derived, because the property being asserted
-/// is "these and nothing else go out bare", and a section added to the library
-/// is an entry somebody has to type here on purpose.
+/// Every locale section this library composes a key under AT THE SETTINGS STAGE
+/// ALONE. Written out rather than derived, because the property being asserted
+/// is "these and nothing else go out", and a section added to the library is an
+/// entry somebody has to type here on purpose.
 const COMPOSED_SETTING_SECTIONS: &[&str] = &[
     "mod-setting-description.",
     "string-mod-setting.",
     "technology-name.",
 ];
 
-/// The DATA stage's two, and they are a separate list because the two stages
-/// compose disjoint sets and the test asserts that: a settings key on a
-/// prototype or a prototype key on a setting is a defect neither a golden nor a
-/// count over one merged list could see.
+/// The DATA stage's two, and they are a separate list because a settings key on
+/// a prototype or a prototype key on a setting is a defect neither a golden nor
+/// a count over one merged list could see.
 ///
 /// THEY ARE THE AUTHOR'S OWN OPTIONAL ENTRY. A recipe or a technology carrying
 /// a note with no declared `description` references `[recipe-description]` or
@@ -4444,26 +4508,30 @@ const COMPOSED_SETTING_SECTIONS: &[&str] = &[
 /// `description_ref`.
 const COMPOSED_PROTOTYPE_SECTIONS: &[&str] = &["recipe-description.", "technology-description."];
 
-/// How many sections the two lists hold between them, DERIVED rather than
-/// typed: it is the width of the per-section tally below, so a section added to
-/// either half grows the tally with it.
-const COMPOSED_LOCALE_SECTION_COUNT: usize =
-    COMPOSED_SETTING_SECTIONS.len() + COMPOSED_PROTOTYPE_SECTIONS.len();
+/// The one section BOTH stages compose under: the library's own sentences, under
+/// the prefix of the mod the plan belongs to. See `crate::phrase` for why it is
+/// the mod's and not this library's.
+const COMPOSED_SENTENCE_SECTION: &str = "steelworks-fkrecipes.";
 
-/// Both lists, which is what the string classifier walks: a key of either kind
-/// in the wrong place is still a key.
+/// How many sections there are between them, DERIVED rather than typed: it is
+/// the width of the per-section tally below, so a section added to either list
+/// grows the tally with it.
+const COMPOSED_LOCALE_SECTION_COUNT: usize =
+    1 + COMPOSED_SETTING_SECTIONS.len() + COMPOSED_PROTOTYPE_SECTIONS.len();
+
+/// All of them, which is what the string classifier walks: a key of any kind in
+/// the wrong place is still a key.
 ///
-/// IT IS DERIVED FROM THE TWO HALVES AND NEVER TYPED OUT A THIRD TIME, which is
+/// IT IS DERIVED FROM THE LISTS AND NEVER TYPED OUT A SECOND TIME, which is
 /// the Go twin's shape and is not cosmetic. A section added to one of the two
 /// lists and forgotten in a hand-written merged one is a section the classifier
 /// never recognises: its keys read as ordinary prose, every fault walk stays
 /// silent over them, and the per-section tally never has a slot to be zero in.
 /// Derived, that failure is unrepresentable in either half.
 fn composed_locale_sections() -> impl Iterator<Item = &'static str> {
-    COMPOSED_SETTING_SECTIONS
-        .iter()
-        .chain(COMPOSED_PROTOTYPE_SECTIONS.iter())
-        .copied()
+    core::iter::once(COMPOSED_SENTENCE_SECTION)
+        .chain(COMPOSED_SETTING_SECTIONS.iter().copied())
+        .chain(COMPOSED_PROTOTYPE_SECTIONS.iter().copied())
 }
 
 /// The section a string names, or `None` when it is ordinary prose.
@@ -4471,16 +4539,29 @@ fn composed_locale_section(s: &str) -> Option<&'static str> {
     composed_locale_sections().find(|sec| s.starts_with(sec))
 }
 
-/// Whether a value is the one-element table a locale key is referenced
-/// through: `{"section.key"}`.
+/// Whether a value is the table a locale key is referenced through:
+/// `{"section.key"}`, with the entry's values after the key where it has any.
 fn is_key_table(v: &Value) -> bool {
-    match v {
-        Value::Arr(items) => match items.as_slice() {
-            [Value::Str(s)] => composed_locale_section(s).is_some(),
-            _ => false,
-        },
-        _ => false,
+    matches!(v, Value::Arr(items)
+        if matches!(items.first(), Some(Value::Str(s)) if composed_locale_section(s).is_some()))
+}
+
+/// Whether a composed value renders in a game that defines NONE of the keys in
+/// it, which is what a last alternative has to do and what every alternative
+/// before it must not.
+///
+/// THE THREE RULES ARE MEASURED: a plain string is itself; a concatenating group
+/// holding anything that does not resolve does not resolve either; and an
+/// alternatives table resolves where any one of its members does.
+fn always_resolves(v: &Value) -> bool {
+    let Value::Arr(items) = v else { return true };
+    if is_key_table(v) {
+        return false;
     }
+    if matches!(items.first(), Some(Value::Str(s)) if s == "?") {
+        return items[1..].iter().any(always_resolves);
+    }
+    items[1..].iter().all(always_resolves)
 }
 
 /// Walks one composed value and reports every place the alternatives rule is
@@ -4488,12 +4569,14 @@ fn is_key_table(v: &Value) -> bool {
 ///
 /// THE TWO RULES ARE THE TWO MEASURED FACTS. A key table that is not wrapped is
 /// a reference that costs the whole tooltip where the game does not define it;
-/// and inside a wrapper a plain string is always a SUCCESSFUL alternative, so
-/// one anywhere but the last slot short circuits every alternative after it and
-/// the key is never consulted, while a wrapper not ending in a plain string
-/// falls back onto its last alternative's own `Unknown key: "..."` marker. Both
-/// are silent on a headless run, which is why they are held by a source
-/// property here rather than by a golden alone.
+/// and inside a wrapper an alternative that needs no entry is always a
+/// SUCCESSFUL one, so one anywhere but the last slot short circuits every
+/// alternative after it and the key is never consulted, while a wrapper whose
+/// last alternative does need an entry falls back onto that one's own
+/// `Unknown key: "..."` marker. The last alternative is usually a plain string
+/// and is a GROUP where the English is split into chunks or holds a localised
+/// value, which is why the question asked of it is `always_resolves` and not
+/// whether it is a string.
 ///
 /// GUARDED IS THE THIRD THING IT TRACKS, and it is a measured fact rather than
 /// a loosening. `description_ref`'s first alternative is a concatenation GROUP
@@ -4516,9 +4599,10 @@ fn is_key_table(v: &Value) -> bool {
 /// proof of its own and cannot have one. THE DETECTOR AROUND IT DOES, two ways,
 /// both taken with the `guarded` clause exactly as it stands: a `locale_ref`
 /// returning a bare key table goes red naming all three settings sections
-/// (`mod-setting-description.`, `string-mod-setting.`, `technology-name.`), and
-/// a `description_ref` returning one goes red naming both prototype sections
-/// (`recipe-description.`, `technology-description.`).
+/// (`mod-setting-description.`, `string-mod-setting.`, `technology-name.`), a
+/// `description_ref` returning one goes red naming both prototype sections
+/// (`recipe-description.`, `technology-description.`), and an `on_setting` or an
+/// `on_prototype` returning its keyed table alone goes red naming the sentence.
 fn locale_ref_faults(v: &Value, out: &mut Vec<String>) {
     locale_ref_faults_guarded(v, false, out)
 }
@@ -4542,16 +4626,13 @@ fn locale_ref_faults_guarded(v: &Value, guarded: bool, out: &mut Vec<String>) {
                 v
             ));
         } else {
-            if items[1..items.len() - 1]
-                .iter()
-                .any(|a| !matches!(a, Value::Arr(_)))
-            {
+            if items[1..items.len() - 1].iter().any(always_resolves) {
                 out.push(alloc::format!(
                     "a raw fallback sits before the last alternative, which short circuits every alternative after it: {:?}",
                     v
                 ));
             }
-            if !matches!(items.last(), Some(Value::Str(_))) {
+            if !items.last().is_some_and(always_resolves) {
                 out.push(alloc::format!(
                     "a wrapper does not end in a raw fallback, so a game defining none of its keys renders the last one's Unknown key marker: {:?}",
                     v
@@ -4561,7 +4642,7 @@ fn locale_ref_faults_guarded(v: &Value, guarded: bool, out: &mut Vec<String>) {
     }
     for (i, item) in items.iter().enumerate() {
         if let Value::Str(s) = item {
-            if composed_locale_section(s).is_some() && !(i == 0 && items.len() == 1) {
+            if composed_locale_section(s).is_some() && i != 0 {
                 out.push(alloc::format!(
                     "the locale key {} is not referenced through a key table: {:?}",
                     s,
@@ -4595,7 +4676,7 @@ fn locale_ref_counts(v: &Value, into: &mut [usize; COMPOSED_LOCALE_SECTION_COUNT
         Value::Arr(items) => items,
         _ => return,
     };
-    if let [Value::Str(s)] = items.as_slice() {
+    if let Some(Value::Str(s)) = items.first() {
         if let Some(sec) = composed_locale_section(s) {
             let i = composed_locale_sections()
                 .position(|c| c == sec)
@@ -4608,12 +4689,9 @@ fn locale_ref_counts(v: &Value, into: &mut [usize; COMPOSED_LOCALE_SECTION_COUNT
     }
 }
 
-/// A plan that composes all three key shapes: a recipe behind an ingredient
-/// dropdown with a text setting beside it, and a technology behind a cost
-/// dropdown whose presets name technologies the GAME owns.
-/// A plan that reaches ALL THREE composed key shapes at the settings stage and
-/// carries a literal description at the data stage, which is exactly what
-/// `every_composed_locale_reference_is_wrapped` walks.
+/// A plan that reaches ALL THREE composed key shapes at the settings stage, both
+/// of the prototype's, and the library's own sentences at both stages, which is
+/// exactly what `every_composed_locale_reference_is_wrapped` walks.
 ///
 /// IT IS THE SAME FIXTURE AS THE GO HALF'S `everyComposedShape`, declaration for
 /// declaration, and the two walks run it against the same two worlds. They were
@@ -4621,7 +4699,7 @@ fn locale_ref_counts(v: &Value, into: &mut [usize; COMPOSED_LOCALE_SECTION_COUNT
 /// and the difference hid the same defect twice: neither plan composed a single
 /// data-stage description, so both halves asserted a count of zero over nothing
 /// at all.
-fn every_composed_shape() -> Lib {
+pub(crate) fn every_composed_shape() -> Lib {
     let mut lib = Lib::new();
     let plate = lib.item("hardened-steel-plate", ItemSpec::default());
     let medium = lib.dropdown_setting_needing_locale("quench-medium", "water", &["water", "oil"]);
@@ -4655,8 +4733,7 @@ fn every_composed_shape() -> Lib {
             // A LITERAL DESCRIPTION, because the data stage's half of the
             // wrapper test needs something to walk: without one this plan
             // composes no `localised_description` at all and every assertion
-            // over it is vacuous. It is also the shape decision C fixed, plain
-            // English with no key, which is what the zero counts assert.
+            // over it is vacuous.
             description: String::from("Quenched in whatever the medium setting says."),
             ..Default::default()
         },
@@ -4752,7 +4829,7 @@ fn every_composed_locale_reference_is_wrapped() {
     }
     assert!(faults.is_empty(), "settings: {}", faults.join("\n"));
     for (i, sec) in composed_locale_sections().enumerate() {
-        if COMPOSED_SETTING_SECTIONS.contains(&sec) {
+        if !COMPOSED_PROTOTYPE_SECTIONS.contains(&sec) {
             assert!(
                 counts[i] > 0,
                 "the walk saw no {} reference, so it proves nothing about one",
@@ -4794,14 +4871,11 @@ fn every_composed_locale_reference_is_wrapped() {
         described > 0,
         "the data stage composed no localised_description, so the counts below prove nothing"
     );
-    // THE NOTE ITSELF IS STILL AN ENGLISH LITERAL, which is the measurement
-    // that has not changed: an undefined key in a prototype's composition
-    // deletes the WHOLE description on the client, silently, so the library
-    // composes no key it would have to ask the consumer to define. The two it
-    // does compose are the AUTHOR'S OWN OPTIONAL entry, behind an empty
-    // alternative, which is why they cost nothing where nobody wrote one.
+    // THE NOTE HAS A KEY OF ITS OWN NOW, behind the English it falls back to,
+    // so the data stage composes the sentence section as well as the author's
+    // own two. What it still may not compose is a SETTING's.
     for (i, sec) in composed_locale_sections().enumerate() {
-        if COMPOSED_PROTOTYPE_SECTIONS.contains(&sec) {
+        if !COMPOSED_SETTING_SECTIONS.contains(&sec) {
             assert!(
                 counts[i] > 0,
                 "the walk saw no {} reference, so it proves nothing about one",
@@ -5126,7 +5200,9 @@ fn describes_on_the_only_declaration_changes_nothing() {
 /// text settings beside it, the locale obligation and the advisory walk.
 #[test]
 fn describes_moves_a_shared_dropdown_to_the_marked_declaration() {
-    use crate::settings::{text_ladder_line, DROPDOWN_LADDER_LINE, INGREDIENT_PRESET_HEAD};
+    use crate::settings::{
+        dropdown_switch_line, text_ladder_line, DROPDOWN_LADDER_LINE, PRESET_TO_TYPE,
+    };
 
     let lib = shared_dropdown_plan("recipe");
     let desc = described_settings(&lib);
@@ -5142,15 +5218,15 @@ fn describes_moves_a_shared_dropdown_to_the_marked_declaration() {
     // technology's cost lines must not be there.
     let drop = at("wb-tier");
     for want in [
-        &alloc::format!("{}2 steel-plate", INGREDIENT_PRESET_HEAD),
-        &alloc::format!("{}4 steel-plate", INGREDIENT_PRESET_HEAD),
-        DROPDOWN_LADDER_LINE,
+        say(PRESET_TO_TYPE, &["2 steel-plate"]).text("\n  "),
+        say(PRESET_TO_TYPE, &["4 steel-plate"]).text("\n  "),
+        say(DROPDOWN_LADDER_LINE, &[]).text("\n"),
         // THE SWITCH LINE NAMES THE DESCRIBED DECLARATION'S TEXT, which is the
         // recipe's ingredient text at order d, below the dropdown at c.
-        "\nThe setting below applies instead while it does not say default.",
+        dropdown_switch_line(false).text("\n"),
     ] {
         assert!(
-            drop.contains(want),
+            drop.contains(&want),
             "the shared dropdown does not carry {:?}: {}",
             want,
             drop
@@ -5168,7 +5244,7 @@ fn describes_moves_a_shared_dropdown_to_the_marked_declaration() {
     // THE INGREDIENT TEXT DROPS ITS OWN LADDER LINE, because the dropdown
     // beside it now says the same thing in the same vocabulary.
     assert!(
-        !at("wb-parts").contains(text_ladder_line(true)),
+        !carries(&at("wb-parts"), &text_ladder_line(true)),
         "the ingredient text beside a dropdown that composes the ladder line carries it too: {}",
         at("wb-parts")
     );
@@ -5177,7 +5253,7 @@ fn describes_moves_a_shared_dropdown_to_the_marked_declaration() {
     // nothing about a research taking fewer packs. That is decision 10's pair
     // and the whole reason the exclusion is by vocabulary.
     assert!(
-        at("wb-packs").contains(text_ladder_line(false)),
+        carries(&at("wb-packs"), &text_ladder_line(false)),
         "the packs text beside the described dropdown lost its ladder line: {}",
         at("wb-packs")
     );
@@ -5220,59 +5296,58 @@ fn describes_on_the_technology_composes_the_unmarked_answer() {
     );
 }
 
-/// THE UNMARKED RIG COMPOSES WHAT IT ALWAYS COMPOSED, pinned byte for byte
-/// against the output of the commit before `describes` existed, because the
-/// whole promise of the field is that a plan which does not use it does not
-/// move. The literals were taken from that commit in a worktree and not from
-/// this one.
+/// THE UNMARKED RIG COMPOSES WHAT IT ALWAYS COMPOSED, pinned sentence by
+/// sentence against the output of the commit before `describes` existed,
+/// because the whole promise of the field is that a plan which does not use it
+/// does not move. WHICH LINES AND IN WHICH ORDER is what was taken from that
+/// commit; the shape each line is emitted in moved for every plan alike when
+/// the sentences became translatable, and the helpers below spell that shape.
 #[test]
 fn the_unmarked_shared_dropdown_composes_what_it_always_did() {
+    let head = |name: &str| {
+        alloc::format!(
+            "[\"?\", [\"mod-setting-description.{}\"], \"{}\"]",
+            name,
+            name
+        )
+    };
+    let composed = |name: &str, lines: &[String]| {
+        (
+            String::from(name),
+            alloc::format!("[\"\", {}, {}]", head(name), lines.join(", ")),
+        )
+    };
     let want: alloc::vec::Vec<(String, String)> = alloc::vec![
-        (
-            String::from("wb-tier"),
-            String::from(
-                r#"["", ["?", ["mod-setting-description.wb-tier"], "wb-tier"], ["", "
-", ["?", ["string-mod-setting.wb-tier-early"], "early"], ": cost of ", ["?", ["technology-name.logistics"], "logistics"]], ["", "
-", ["?", ["string-mod-setting.wb-tier-mid"], "mid"], ": cost of ", ["?", ["technology-name.mining-productivity-4"], "mining-productivity-4"]], "
-The setting below applies instead while it does not say default."]"#
-            )
+        composed(
+            "wb-tier",
+            &[
+                want_cost_preset("wb-tier", "early", "logistics"),
+                want_cost_preset("wb-tier", "mid", "mining-productivity-4"),
+                want_dropdown_switch("below"),
+            ]
         ),
-        (
-            String::from("wb-parts"),
-            String::from(
-                r#"["", ["?", ["mod-setting-description.wb-parts"], "wb-parts"], "
-default: 2 steel-plate", "
-An entry your mods lack takes the mod's next name for it or is left out; two landing on one name are added, so what you craft can be shorter than shown.", "
-Internal names, as on the default line, up to 2000 characters. The word none empties the list, so the recipe costs nothing to craft.", "
-Leave this as default and the option chosen above decides; anything else applies instead.", "
-Text this mod cannot use is set aside as though it said default; the reason is in the log or the load error."]"#
-            )
+        composed(
+            "wb-parts",
+            &[
+                want_default("2 steel-plate"),
+                want_text_ladder(true),
+                want_text_format(true),
+                want_switch("above"),
+                want_text_fallback(),
+            ]
         ),
-        (
-            String::from("wb-packs"),
-            String::from(
-                r#"["", ["?", ["mod-setting-description.wb-packs"], "wb-packs"], "
-default: 1 automation-science-pack", "
-A pack your mods lack takes the mod's next name for it or is left out; two landing on one pack are added, so the research can take fewer packs than shown.", "
-Internal names, as on the default line, up to 2000 characters.", "
-Leave this as default and the option chosen above decides; anything else applies instead.", "
-Text this mod cannot use is set aside as though it said default; the reason is in the log or the load error."]"#
-            )
+        composed(
+            "wb-packs",
+            &[
+                want_default("1 automation-science-pack"),
+                want_text_ladder(false),
+                want_text_format(false),
+                want_switch("above"),
+                want_text_fallback(),
+            ]
         ),
-        (
-            String::from("wb-count"),
-            String::from(
-                r#"["", ["?", ["mod-setting-description.wb-count"], "wb-count"], "
-Leave this at 0 and the option chosen above supplies the number; otherwise a whole number up to 100000."]"#
-            )
-        ),
-        (
-            String::from("wb-seconds"),
-            String::from(
-                r#"["", ["?", ["mod-setting-description.wb-seconds"], "wb-seconds"], "
-Leave this at 0 and the option chosen above supplies the number; otherwise a whole number up to 600."]"#
-            )
-        ),
+        composed("wb-count", &[want_number_switch("above", "100000")]),
+        composed("wb-seconds", &[want_number_switch("above", "600")]),
     ];
     assert_eq!(
         described_settings(&shared_dropdown_plan("")),
@@ -5287,9 +5362,9 @@ Leave this at 0 and the option chosen above supplies the number; otherwise a who
 // ---------------------------------------------------------------------------
 
 /// One cost dropdown with two choices, the first naming a source and the second
-/// naming none, so both arms of `cost_preset_tail` are on one screen.
+/// naming none, so both arms of `cost_preset_line` are on one screen.
 /// `display`, where it is not empty, goes on the choice at `with_display`.
-fn cost_display_plan(with_display: usize, display: &str) -> Lib {
+pub(crate) fn cost_display_plan(with_display: usize, display: &str) -> Lib {
     use crate::plan::{CostChoice, CostChoices, UnitSpec};
 
     let mut lib = Lib::new();
@@ -5490,7 +5565,7 @@ fn described_plan(
 /// whole description.
 #[test]
 fn describe_setting_replaces_the_description_entry() {
-    use crate::settings::TEXT_FALLBACK_LINE;
+    use crate::settings::{dropdown_switch_line, NUMBER_SWITCH_ABOVE, TEXT_FALLBACK_LINE};
 
     let at = |lib: &Lib, name: &str| -> Option<String> {
         described_settings(lib)
@@ -5562,19 +5637,16 @@ fn describe_setting_replaces_the_description_entry() {
     // AND EVERYTHING COMPOSED UNDER THE HEAD IS UNCHANGED, which is what says
     // the literal replaced the head and nothing else.
     for (name, line) in [
-        ("steelworks-tips-packs", TEXT_FALLBACK_LINE),
+        ("steelworks-tips-packs", say(TEXT_FALLBACK_LINE, &[])),
         (
             "steelworks-tips-count",
-            "\nLeave this at 0 and the option chosen above supplies the number; otherwise a whole number up to 100000.",
+            say(NUMBER_SWITCH_ABOVE, &["100000"]),
         ),
-        (
-            "steelworks-tips-tier",
-            "\nThe setting below applies instead while it does not say default.",
-        ),
+        ("steelworks-tips-tier", dropdown_switch_line(false)),
     ] {
         let d = at(&lib, name).expect("no composed description");
         assert!(
-            d.contains(line),
+            carries(&d, &line),
             "{} lost a composed line under the literal head: {}",
             name,
             d

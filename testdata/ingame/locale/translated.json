@@ -1,0 +1,64 @@
+{
+  "item": {
+    "descriptions": {
+      "fkrecipes-example-hardened-steel-plate": "Quenched and tempered, for tools that keep an edge."
+    },
+    "names": {
+      "fkrecipes-example-hardened-steel-plate": "Hardened steel plate",
+      "fkrecipes-example-steel-rivet": "Steel rivet"
+    }
+  },
+  "recipe": {
+    "descriptions": {
+      "fkrecipes-example-hardened-steel-plate-quenching": "Quench the plate, then temper it back to workable.\n«note-value-set-aside-recipe fkrecipes-example-quench-ingredients Übergrößenträger Übergrößenträger Übergrößenträger Übergrößenträger Übergrößenträger Übergrößenträger Übergrößenträger Übergrößenträger Übergrößenträger Übergrößenträger Übergrößenträger Übergrößenträger Übergrößenträger Übergrößenträger»",
+      "fkrecipes-example-steel-chain": "Links of rivets"
+    },
+    "names": {
+      "fkrecipes-example-hardened-steel-plate-quenching": "Hardened steel plate",
+      "fkrecipes-example-hardened-steel-plate-recycling": "Wiederverwertung von Hardened steel plate",
+      "fkrecipes-example-hardened-tip-rivet": "Hardened tip rivets",
+      "fkrecipes-example-salvaged-steel-rivet": "Salvaged steel rivets",
+      "fkrecipes-example-scaffold-bracket": "Scaffold bracket",
+      "fkrecipes-example-scaffold-tie": "Scaffold tie",
+      "fkrecipes-example-steel-chain": "Steel chain",
+      "fkrecipes-example-steel-rivet": "Steel rivets",
+      "fkrecipes-example-steel-rivet-recycling": "Wiederverwertung von Steel rivet"
+    }
+  },
+  "setting": {
+    "descriptions": {
+      "fkrecipes-example-chain-count": "fkrecipes-example-chain-count\n«number-range 100000 1»",
+      "fkrecipes-example-chain-ingredients": "fkrecipes-example-chain-ingredients\n«default-line default 4 fkrecipes-example-steel-rivet»\n«text-format-ingredients default none 2000»\n«text-switch-above default»\n«text-set-aside default»",
+      "fkrecipes-example-chain-links": "fkrecipes-example-chain-links\nshort\n  «preset-to-type 4 fkrecipes-example-steel-rivet»\nlong\n  «preset-to-type 8 fkrecipes-example-steel-rivet, 1 steel-plate»\n«dropdown-ladder»\n«dropdown-switch-below default»",
+      "fkrecipes-example-chain-packs": "fkrecipes-example-chain-packs\n«default-line default 1 automation-science-pack»\n«text-ladder-packs»\n«text-format-packs default 2000»\n«text-switch-own-list default»\n«text-set-aside default»",
+      "fkrecipes-example-chain-seconds": "fkrecipes-example-chain-seconds\n«number-range 600 1»",
+      "fkrecipes-example-hardened-tools": "Adds the hardened steel line, its scaffolding and the research that unlocks them.",
+      "fkrecipes-example-quench-ingredients": "fkrecipes-example-quench-ingredients\n«default-line default 2 tungsten-plate, 4 fkrecipes-example-steel-rivet, 1 tungsten-carbide»\n«text-format-ingredients default none 2000»\n«text-switch-above default»\n«text-set-aside default»",
+      "fkrecipes-example-quench-medium": "fkrecipes-example-quench-medium\nwater\n  «preset-to-type 2 tungsten-plate, 4 fkrecipes-example-steel-rivet, 1 tungsten-carbide»\noil\n  «preset-to-type 2 steel-plate, 2 fkrecipes-example-steel-rivet, 1 light-oil-barrel»\n«dropdown-ladder»\n«dropdown-switch-below default»",
+      "fkrecipes-example-rivet-ingredients": "fkrecipes-example-rivet-ingredients\n«default-line default 1 iron-plate»\n«text-ladder-ingredients»\n«text-format-ingredients default none 2000»\n«text-switch-own-list default»\n«text-set-aside default»",
+      "fkrecipes-example-tips-count": "fkrecipes-example-tips-count\n«number-switch-above 0 100000»",
+      "fkrecipes-example-tips-packs": "fkrecipes-example-tips-packs\n«default-line default 1 automation-science-pack, 1 military-science-pack»\n«text-ladder-packs»\n«text-format-packs default 2000»\n«text-switch-above default»\n«text-set-aside default»",
+      "fkrecipes-example-tips-research-tier": "fkrecipes-example-tips-research-tier\nprojectile: as much as the seventh projectile damage level, or the overhaul pack's own hardening\n«preset-cost military-4 military»\n«dropdown-switch-below default»",
+      "fkrecipes-example-tips-seconds": "fkrecipes-example-tips-seconds\n«number-switch-above 0 600»",
+      "steelworks-scaffold-count": "steelworks-scaffold-count\n«number-switch-above 0 100000»",
+      "steelworks-scaffold-packs": "steelworks-scaffold-packs\n«default-line default 1 automation-science-pack»\n«text-ladder-packs»\n«text-format-packs default 2000»\n«text-switch-above default»\n«text-set-aside default»",
+      "steelworks-scaffold-parts": "What one scaffold bracket is made of while this is not on default.\nLight scaffolding is the cheap bill; heavy is the one that holds a roof up.\n«default-line default 2 iron-plate»\n«text-format-ingredients default none 2000»\n«text-switch-below default»\n«text-set-aside default»",
+      "steelworks-scaffold-seconds": "steelworks-scaffold-seconds\n«number-switch-above 0 600»",
+      "steelworks-scaffold-tier": "Which bill the scaffolding line is built to, and which technology pays for raising it.\nlight\n  «preset-to-type 2 iron-plate»\nheavy\n  «preset-to-type 4 steel-plate»\n«dropdown-ladder»\n«dropdown-switch-above default»"
+    }
+  },
+  "technology": {
+    "descriptions": {
+      "fkrecipes-example-hardened-steel": "Quenching steel plate to make it hold an edge.",
+      "fkrecipes-example-hardened-tips": "Every level puts a harder edge on the same tools.\n«note-value-set-aside fkrecipes-example-tips-packs»",
+      "fkrecipes-example-tip-finishing": "«note-cost-copied fkrecipes-example-hardened-tips»"
+    },
+    "names": {
+      "fkrecipes-example-hardened-steel": "Hardened steel",
+      "fkrecipes-example-hardened-tips": "Hardened tool tips",
+      "fkrecipes-example-scaffold-raising": "Scaffold raising",
+      "fkrecipes-example-steel-riveting": "Steel riveting",
+      "fkrecipes-example-tip-finishing": "Finished tool tips"
+    }
+  }
+}

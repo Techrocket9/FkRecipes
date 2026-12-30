@@ -247,12 +247,34 @@ grep -q '^TRANSCRIPT extend#[0-9]*.*"name"="fkrecipes-example-hardened-tips".*"u
 # setting, which is finding 13 exactly.
 grep -q '^LOG fkrecipes: hardened-tips: military-science-pack is not a science pack this game has, so it is left out of the military-4 cost$' "$T" ||
   fail "the demoted science pack was not dropped out of the copied unit"
+# THE SHAPE OF ONE SENTENCE THIS LIBRARY SAYS TO A PLAYER, as the transcript
+# prints it: the consumer's own locale entry first, with the values as its
+# parameters, and the whole English line behind it for a mod that has none.
+#   sentence LEAD ID ENGLISH [VALUE...]
+# LEAD is the line break in front, which rides in both alternatives and never in
+# the entry, so it is not a translator's to keep. Every check below writes the
+# ENGLISH out whole, values filled in, because that is what a player of a mod
+# that translates nothing reads and it is the same bytes it was before a
+# sentence could be translated at all.
+SENTENCES="$MODNAME-fkrecipes"
+sentence() {
+  local lead="$1" id="$2" english="$3" n=2 value key
+  shift 3
+  key="{1=\"$SENTENCES.$id\""
+  for value in "$@"; do
+    key="$key,$n=\"$value\""
+    n=$((n + 1))
+  done
+  key="$key}"
+  [ -z "$lead" ] || key="{1=\"\",2=\"$lead\",3=$key}"
+  printf '{1="?",2=%s,3="%s%s"}' "$key" "$lead" "$english"
+}
 # AND THE PLAYER IS TOLD WHERE THEY LOOK. A dropped pack is presence a player
 # cannot check, so the technology's own tooltip carries the note beside the
 # author's description, and it carries NO assembling-machine sentence: repricing
 # a research destroys nothing.
 grep '^TRANSCRIPT extend#' "$T" |
-  grep -qF '"localised_description"={1="",2="Every level puts a harder edge on the same tools.",3="\nThis game has no military-science-pack, so this research was priced without it. The reason is in the log."}' ||
+  grep -qF '"localised_description"={1="",2="Every level puts a harder edge on the same tools.",3='"$(sentence '\n' note-pack-dropped "This game has no military-science-pack, so this research was priced without it. The reason is in the log." military-science-pack)}" ||
   fail "the technology whose copied cost lost a pack carries no note in its own description"
 grep -q '^TRANSCRIPT extend#[0-9]*.*"name"="fkrecipes-example-hardened-tips".*"prerequisites"={1="military-4"}' "$T" ||
   fail "the prerequisite did not move with the chosen tier"
@@ -281,7 +303,12 @@ fi
 # THIS IS THE STANDALONE SHAPE, and it carries the ladder line: beside an
 # INGREDIENT dropdown it is the dropdown that renders the lists, and the check
 # further down says the text setting there carries no ladder line at all.
-grep -qF '{1="",2={1="?",2={1="mod-setting-description.fkrecipes-example-rivet-ingredients"},3="fkrecipes-example-rivet-ingredients"},3="\ndefault: 1 iron-plate",4="\nAn entry your mods lack takes the mod'"'"'s next name for it or is left out; two landing on one name are added, so what you craft can be shorter than shown.",5="\nInternal names, as on the default line, up to 2000 characters. The word none empties the list, so the recipe costs nothing to craft.",6="\nLeave this as default and this mod'"'"'s own list applies; anything else applies instead.",7="\nText this mod cannot use is set aside as though it said default; the reason is in the log or the load error."}' "$T" ||
+grep -qF '{1="",2={1="?",2={1="mod-setting-description.fkrecipes-example-rivet-ingredients"},3="fkrecipes-example-rivet-ingredients"}'"\
+,3=$(sentence '\n' default-line "default: 1 iron-plate" "1 iron-plate")\
+,4=$(sentence '\n' text-ladder-ingredients "An entry your mods lack takes the mod's next name for it or is left out; two landing on one name are added, so what you craft can be shorter than shown.")\
+,5=$(sentence '\n' text-format-ingredients "Internal names, as on the default line, up to 2000 characters. The word none empties the list, so the recipe costs nothing to craft." 2000)\
+,6=$(sentence '\n' text-switch-own-list "Leave this as default and this mod's own list applies; anything else applies instead.")\
+,7=$(sentence '\n' text-set-aside "Text this mod cannot use is set aside as though it said default; the reason is in the log or the load error.")}" "$T" ||
   fail "the text setting's composed description is not in the transcript"
 # AND THE PACKS TWIN, WHOLE, which is the same six parameters with TWO
 # differences: its format line stops at the ceiling and does not name the word
@@ -290,7 +317,12 @@ grep -qF '{1="",2={1="?",2={1="mod-setting-description.fkrecipes-example-rivet-i
 # library turns down. The two greps below say the same thing negatively, per
 # packs setting, so a clause that leaked would be caught even if this whole
 # pin were re-recorded around it.
-grep -qF '{1="",2={1="?",2={1="mod-setting-description.fkrecipes-example-chain-packs"},3="fkrecipes-example-chain-packs"},3="\ndefault: 1 automation-science-pack",4="\nA pack your mods lack takes the mod'"'"'s next name for it or is left out; two landing on one pack are added, so the research can take fewer packs than shown.",5="\nInternal names, as on the default line, up to 2000 characters.",6="\nLeave this as default and this mod'"'"'s own list applies; anything else applies instead.",7="\nText this mod cannot use is set aside as though it said default; the reason is in the log or the load error."}' "$T" ||
+grep -qF '{1="",2={1="?",2={1="mod-setting-description.fkrecipes-example-chain-packs"},3="fkrecipes-example-chain-packs"}'"\
+,3=$(sentence '\n' default-line "default: 1 automation-science-pack" "1 automation-science-pack")\
+,4=$(sentence '\n' text-ladder-packs "A pack your mods lack takes the mod's next name for it or is left out; two landing on one pack are added, so the research can take fewer packs than shown.")\
+,5=$(sentence '\n' text-format-packs "Internal names, as on the default line, up to 2000 characters." 2000)\
+,6=$(sentence '\n' text-switch-own-list "Leave this as default and this mod's own list applies; anything else applies instead.")\
+,7=$(sentence '\n' text-set-aside "Text this mod cannot use is set aside as though it said default; the reason is in the log or the load error.")}" "$T" ||
   fail "the packs setting's composed description is not in the transcript"
 for packs in fkrecipes-example-chain-packs fkrecipes-example-tips-packs; do
   if grep '^TRANSCRIPT extend' "$T" | grep -F "\"name\"=\"$packs\"" | grep -qF 'The word none'; then
@@ -306,33 +338,41 @@ done
 # shape is pinned here, and the bare form is refused by name below.
 grep -qF '{1="?",2={1="mod-setting-description.fkrecipes-example-rivet-ingredients"},3="fkrecipes-example-rivet-ingredients"}' "$T" ||
   fail "the composed description key is not in the engine's alternatives form"
-for bare in '{1="",2={1="mod-setting-description.' '3={1="string-mod-setting.' '5={1="technology-name.'; do
+for bare in '{1="",2={1="mod-setting-description.' '3={1="string-mod-setting.' '5={1="technology-name.' '3={1="technology-name.'; do
   if grep -qF "$bare" "$T"; then
     fail "a composed locale reference went out bare rather than wrapped: $bare"
   fi
 done
+# AND EVERY SENTENCE'S OWN KEY IS THE FIRST ALTERNATIVE OF ITS TABLE, counted
+# rather than looked for: a sentence sits anywhere in a composition, so no one
+# pattern is what a bare one would look like.
+KEYS="$(grep -oE "\{1=\"$SENTENCES\." "$T" | wc -l | tr -d ' ')"
+WRAPPED="$(grep -oE "\{1=\"\?\",2=(\{1=\"\",2=\"\\\\n *\",3=)?\{1=\"$SENTENCES\." "$T" | wc -l | tr -d ' ')"
+if [ "$KEYS" -lt 50 ] || [ "$KEYS" != "$WRAPPED" ]; then
+  fail "$KEYS sentence keys are in the transcript and $WRAPPED of them have the alternatives form around them"
+fi
 # AND THE OTHER SWITCH LINE, on a text setting that HAS a dropdown beside it:
 # the sentence names which way the settings screen sorts the two rather than
 # guessing at a declaration order the consumer is free to choose.
-grep -qF '5="\nLeave this as default and the option chosen above decides; anything else applies instead."' "$T" ||
+grep -qF "5=$(sentence '\n' text-switch-above "Leave this as default and the option chosen above decides; anything else applies instead.")" "$T" ||
   fail "a text setting beside a dropdown does not say which option decides"
 # AND ITS TWIN ON THE DROPDOWN, which is the half the player reads while they
 # are looking at the picker rather than at the text field.
-grep -qF '"\nThe setting below applies instead while it does not say default."' "$T" ||
+grep -qF "$(sentence '\n' dropdown-switch-below "The setting below applies instead while it does not say default.")" "$T" ||
   fail "the dropdown does not say the text setting beside it overrides it"
 # A RESEARCH NUMBER STATES ITS RANGE, and beside a research dropdown it states
 # what 0 means: both sentences, because a number with no ceiling and a 0 that
 # silently defers are two different things nobody can guess from the screen.
-grep -qF '3="\nLeave this at 0 and the option chosen above supplies the number; otherwise a whole number up to 100000."' "$T" ||
+grep -qF "3=$(sentence '\n' number-switch-above "Leave this at 0 and the option chosen above supplies the number; otherwise a whole number up to 100000." 100000)" "$T" ||
   fail "a research number beside a dropdown does not say what 0 means"
-grep -qF '3="\nA whole number from 1 to 600."' "$T" ||
+grep -qF "3=$(sentence '\n' number-range "A whole number from 1 to 600." 1 600)" "$T" ||
   fail "a research number with no dropdown does not state its range"
 # AN INGREDIENT PRESET IS TWO LINES, not one run of text in two vocabularies.
 # The label is the consumer's display prose and the client truncates it at
 # about 37 characters; the internal names the field beside it takes are on
 # their own line, under the word a player acts on, so the copyable half is
 # never the truncated half.
-grep -qF '{1="",2="\n",3={1="?",2={1="string-mod-setting.fkrecipes-example-chain-links-long"},3="long"},4="\n  to type: 8 fkrecipes-example-steel-rivet, 1 steel-plate"}' "$T" ||
+grep -qF '{1="",2="\n",3={1="?",2={1="string-mod-setting.fkrecipes-example-chain-links-long"},3="long"},4='"$(sentence '\n  ' preset-to-type "to type: 8 fkrecipes-example-steel-rivet, 1 steel-plate" "8 fkrecipes-example-steel-rivet, 1 steel-plate")}" "$T" ||
   fail "the dropdown's composed preset line is not in the transcript"
 if grep -qF '4=": 8 fkrecipes-example-steel-rivet, 1 steel-plate"' "$T"; then
   fail "an ingredient preset line still joins the two vocabularies with a colon"
@@ -340,7 +380,7 @@ fi
 # AND THE LADDER SITS BETWEEN THE LAST PRESET AND THE SWITCH LINE, which is
 # where it belongs: the line is about the lists directly above it, so a sentence
 # wedged between two presets would point at a list that is not the last one.
-grep -qF '5="\nAn entry your mods lack takes the mod'"'"'s next name for it or is left out; two landing on one name are added, so an option can craft a shorter list than it shows.",6="\nThe setting below applies instead while it does not say default."' "$T" ||
+grep -qF "5=$(sentence '\n' dropdown-ladder "An entry your mods lack takes the mod's next name for it or is left out; two landing on one name are added, so an option can craft a shorter list than it shows."),6=$(sentence '\n' dropdown-switch-below "The setting below applies instead while it does not say default.")" "$T" ||
   fail "an ingredient dropdown's ladder line does not sit under its last preset"
 # AND THE LADDER IS DISCLOSED BY THIS LIBRARY RATHER THAN BY THE CONSUMER. A
 # resolve-or-drop ladder gets no note on the emitted recipe, deliberately,
@@ -524,16 +564,16 @@ grep -q '^LOG fkrecipes: ERROR: fkrecipes-example-rivet-ingredients, entry 2 ("2
 # THE LOG IS NOT A DISCLOSURE, which is what this line exists for: the whole
 # composed localised_description of the recipe whose text was set aside, pinned
 # verbatim, because the tooltip the player hovers is the only place they find
-# out the recipe is not what they typed. English literals throughout: an
-# UNDEFINED locale key anywhere in a prototype description deletes the WHOLE
-# description on the client, silently, and the dump this transcript mirrors
-# cannot see that happen (measured on 2.0.77).
+# out the recipe is not what they typed. The sentence is the consumer's to
+# translate and the English stands behind it, in the alternatives form: a BARE
+# key with no entry deletes the WHOLE description on the client, silently, and
+# the dump this transcript mirrors cannot see that happen (measured on 2.0.77).
 #
 # THE EXTEND LINES AND NOT THE WHOLE FILE, here and in the negative below: the
 # stand-in's FINAL dump is one line holding every prototype at once, so a grep
 # over the file would pass on the note landing anywhere at all.
 #
-# AND IT IS TWO ELEMENTS RATHER THAN ONE, which is the whole of the ceiling fix
+# AND THE ENGLISH IS TWO ELEMENTS RATHER THAN ONE, which is the whole of the ceiling fix
 # in one line. This sentence is 243 bytes and a localised string element may be
 # 200 (measured on 2.0.77: 201 refuses the load with "Localised string key is
 # too large"), so the library chunks every composed literal at a word boundary
@@ -552,7 +592,7 @@ grep -q '^LOG fkrecipes: ERROR: fkrecipes-example-rivet-ingredients, entry 2 ("2
 # concatenation group holding an undefined key is itself a failed alternative,
 # so the newline dies with it and no blank line is left behind).
 grep '^TRANSCRIPT extend#' "$T" |
-  grep -qF '"localised_description"={1="",2={1="?",2={1="",2={1="recipe-description.fkrecipes-example-steel-rivet"},3="\n"},3=""},3="The stored value of fkrecipes-example-rivet-ingredients could not be used, so the game loaded as though that setting had been left alone. The reason is in the log. Changing a ",4="recipe empties an assembling machine'"'"'s input slots of anything the new list does not use."},"localised_name"={1="",2="Steel rivets"},"name"="fkrecipes-example-steel-rivet"' ||
+  grep -qF '"localised_description"={1="",2={1="?",2={1="",2={1="recipe-description.fkrecipes-example-steel-rivet"},3="\n"},3=""},3={1="?",2={1="fkrecipes-example-fkrecipes.note-value-set-aside-recipe",2="fkrecipes-example-rivet-ingredients"},3={1="",2="The stored value of fkrecipes-example-rivet-ingredients could not be used, so the game loaded as though that setting had been left alone. The reason is in the log. Changing a ",3="recipe empties an assembling machine'"'"'s input slots of anything the new list does not use."}}},"localised_name"={1="",2="Steel rivets"},"name"="fkrecipes-example-steel-rivet"' ||
   fail "the recipe whose text was set aside carries no note in its own description"
 # AND A RECIPE NOTHING FELL BACK ON CARRIES NONE, which is what says the note is
 # a consequence of the fallback rather than something every prototype now has.
@@ -590,6 +630,12 @@ fi
 # internal name: the tooltip shows the player the technology's own name.
 grep -qF '4=": cost of ",5={1="?",2={1="technology-name.military-4"},3="military-4"}' "$T" ||
   fail "the cost dropdown's composed preset line does not name the technology through its locale key"
+# AND A TRANSLATION OF THAT LINE GETS THE SAME TWO NAMES AS ITS VALUES, each
+# still a localised string of its own, so the option's label and the
+# technology's name come out in the player's language inside the translated
+# sentence as they do inside the English one.
+grep -qF '{1="fkrecipes-example-fkrecipes.preset-cost",2={1="?",2={1="string-mod-setting.fkrecipes-example-tips-research-tier-military"},3="military"},3={1="?",2={1="technology-name.military-4"},3="military-4"}}' "$T" ||
+  fail "a translated cost preset is not given the option's label and the technology's name as its values"
 if grep -qF '": cost of military-4"' "$T"; then
   fail "a cost preset line still carries the internal technology name"
 fi

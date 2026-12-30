@@ -223,7 +223,7 @@ func TestIngredientsByEmitsNothingWhenNoPlanResolves(t *testing.T) {
 		`extend {type="item", name="steelworks-hardened-steel-plate", stack_size=50}`,
 		`extend {type="recipe", name="steelworks-hardened-steel-plate", ` +
 			`localised_description=["", ` + descriptionRefIn("recipe", "steelworks-hardened-steel-plate") + `, ` +
-			chunkedParams(ingredientlessNote()+` Changing a recipe empties an assembling machine's input slots of anything the new list does not use.`) + `], ` +
+			noteOf("", ingredientlessNote()) + `], ` +
 			`enabled=true, ingredients=[], results=[{type="item", name="steelworks-hardened-steel-plate", amount=1}]}`,
 	})
 }
@@ -386,7 +386,7 @@ func TestCostByFallsBackWithNoPrerequisite(t *testing.T) {
 		`log fkrecipes: the setting steelworks-tips-research-tier was not readable, so its default applies`,
 		`log fkrecipes: hardened-tips: no source for the logistics cost carries a unit, so the fallback cost applies and the technology has no prerequisite`,
 		`extend {type="technology", name="steelworks-hardened-tips", ` +
-			`localised_description=["", ` + descriptionRefIn("technology", "steelworks-hardened-tips") + `, "` + unpricedTooltip + `"], ` +
+			`localised_description=["", ` + descriptionRefIn("technology", "steelworks-hardened-tips") + `, ` + unpricedTooltip + `], ` +
 			`unit={count=60, time=30, ingredients=[["automation-science-pack", 1]]}}`,
 	})
 }
@@ -412,8 +412,8 @@ func TestCostByEdgeReachesTheCycleWalk(t *testing.T) {
 		`log fkrecipes: ERROR: hardened-tips: requiring logistics-2 would loop this game's technology tree ` +
 			`(logistics-2 -> steelworks-hardened-tips -> logistics-2), so the prerequisite is dropped`,
 		`extend {type="technology", name="steelworks-hardened-tips", ` +
-			`localised_description=["", ` + descriptionRefIn("technology", "steelworks-hardened-tips") + `, "Requiring logistics-2 would loop this game's technology tree, ` +
-			`so this research was left without that prerequisite. The reason is in the log."], ` +
+			`localised_description=["", ` + descriptionRefIn("technology", "steelworks-hardened-tips") + `, ` +
+			noteAs("note-prerequisite-dropped", `Requiring logistics-2 would loop this game's technology tree, so this research was left without that prerequisite. The reason is in the log.`, "logistics-2") + `], ` +
 			`unit={count=200, ingredients=[["automation-science-pack", 1], ["logistic-science-pack", 1]], time=30}}`,
 	})
 }
@@ -597,7 +597,7 @@ func TestAFallbackThatKeepsNoPackIsEmittedEmpty(t *testing.T) {
 		`log fkrecipes: hardened-tips: none of military-science-pack is present, so the science pack is dropped`,
 		packlessLog("hardened-tips", "military-science-pack"),
 		`extend {type="technology", name="steelworks-hardened-tips", ` +
-			`localised_description=["", ` + descriptionRefIn("technology", "steelworks-hardened-tips") + `, "` + packlessTooltip + `"], ` +
+			`localised_description=["", ` + descriptionRefIn("technology", "steelworks-hardened-tips") + `, ` + packlessTooltip + `], ` +
 			`unit={count=60, time=30, ingredients=[]}}`,
 	})
 }

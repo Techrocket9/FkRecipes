@@ -61,8 +61,10 @@ mod emit;
 #[cfg(not(target_family = "wasm"))]
 mod emit_host;
 mod op;
+mod phrase;
 mod plan;
 mod settings;
+mod translation;
 mod value;
 mod world;
 
@@ -77,6 +79,7 @@ pub use plan::{
     ItemSpec, Lib, NumericSpec, Pack, PacksSettingRef, RecipeRef, RecipeSpec, SettingHandle,
     TechRef, TechSpec, UnitSpec,
 };
+pub use translation::check_translation;
 pub use value::{kv, Value};
 // `Named` IS PART OF THE SURFACE, not an implementation detail of `World`.
 // `mod world` is private, so a supertrait left unexported would make `World`

@@ -238,10 +238,11 @@ func cyclePrereqLine(tech, name string, path []string) string {
 		"), so the prerequisite is dropped"
 }
 
-func cyclePrereqNote(name string) string {
-	return "Requiring " + name + " would loop this game's technology tree," +
-		" so this research was left without that prerequisite. The reason is in the log."
-}
+func cyclePrereqNote(name string) said { return say(prerequisiteDropped, name) }
+
+var prerequisiteDropped = phrase{"note-prerequisite-dropped",
+	"Requiring __1__ would loop this game's technology tree," +
+		" so this research was left without that prerequisite. The reason is in the log."}
 
 func cycleSpliceLine(tech, before string, path []string) string {
 	return messagePrefix + "ERROR: " + tech + ": making it a prerequisite of " + before +
@@ -249,10 +250,11 @@ func cycleSpliceLine(tech, before string, path []string) string {
 		"), so the splice is dropped"
 }
 
-func cycleSpliceNote(before string) string {
-	return "Making this research a prerequisite of " + before +
-		" would loop this game's technology tree, so it was left out of it. The reason is in the log."
-}
+func cycleSpliceNote(before string) said { return say(spliceDropped, before) }
+
+var spliceDropped = phrase{"note-splice-dropped",
+	"Making this research a prerequisite of __1__" +
+		" would loop this game's technology tree, so it was left out of it. The reason is in the log."}
 
 // cyclePathCap is how many technologies a refusal names before it stops. A
 // pathological tree can ring thousands of technologies together, and a

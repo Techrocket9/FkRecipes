@@ -511,8 +511,8 @@ type resolution struct {
 	// A SLICE SIZED UP FRONT, not a map keyed by name: the emit loop reads it
 	// by the same index it reads res.recipes and res.craftTimes by, and a map
 	// would be an iteration order this library does not allow anywhere.
-	recipeNotes []string
-	techNotes   []string
+	recipeNotes []said
+	techNotes   []said
 
 	// packlessSaid is, for every technology that went packless, the exact ERROR
 	// line it logged. It exists for the ONE retraction there is: a player who
@@ -636,17 +636,18 @@ func (r *resolution) addRecipe(tgt noteTarget, subject, product string, resolved
 	// list was MEANT to be empty, and the two are different in kind rather
 	// than in degree. A declared empty list and the word none a player typed
 	// are DELIBERATE: somebody chose a free craft and is told so where they
-	// chose it, by ingredientNoneClause on the setting's own description and
+	// chose it, by ingredientFormat on the setting's own description and
 	// by the author's own declaration. Both of those arrive here with
 	// resolvedFrom empty, because nothing was resolved from anything; this
 	// arm is the one where a non-empty declaration came in and nothing came
 	// out.
 	//
-	// THE DESTRUCTION TAIL RIDES ON IT for the reason clampedItemNote's does:
-	// the ingredient list itself is what moved, and it moved as far as it can.
+	// THE DESTRUCTION SENTENCE IS PART OF IT for the reason clampedItemNote's
+	// is: the ingredient list itself is what moved, and it moved as far as it
+	// can.
 	if len(resolvedFrom) > 0 && len(list) == 0 {
 		r.logs = append(r.logs, ingredientlessLine(subject))
-		r.noteOn(tgt, withDestruction(ingredientlessNote(), true))
+		r.noteOn(tgt, ingredientlessNote())
 	}
 	r.recipes = append(r.recipes, list)
 }
@@ -797,12 +798,12 @@ func (r *resolution) fallbackFact(err error) error {
 // own loop, so an out-of-range one is this file having gone wrong rather than
 // anything a consumer can reach, and a panic naming the line is a better answer
 // than a note silently dropped.
-func (r *resolution) noteOn(tgt noteTarget, note string) {
+func (r *resolution) noteOn(tgt noteTarget, note said) {
 	notes := r.recipeNotes
 	if tgt.tech {
 		notes = r.techNotes
 	}
-	if notes[tgt.index] != "" {
+	if !notes[tgt.index].empty() {
 		return
 	}
 	notes[tgt.index] = note
@@ -826,14 +827,14 @@ func (r *resolution) noteOn(tgt noteTarget, note string) {
 // THE LOG IS STILL RETRACTED BY NAME, because a log line is a stream and not a
 // slot: there is nothing to snapshot and put back, and retractLog's no-op on a
 // line that was never written is what makes naming them safe.
-func (r *resolution) noteAt(tgt noteTarget) string {
+func (r *resolution) noteAt(tgt noteTarget) said {
 	if tgt.tech {
 		return r.techNotes[tgt.index]
 	}
 	return r.recipeNotes[tgt.index]
 }
 
-func (r *resolution) restoreNote(tgt noteTarget, note string) {
+func (r *resolution) restoreNote(tgt noteTarget, note said) {
 	if tgt.tech {
 		r.techNotes[tgt.index] = note
 		return
@@ -867,9 +868,12 @@ func (r *resolution) retractLog(line string) {
 // mod emits can change it, so the only thing left is to say so before the
 // player acts.
 //
-// ONE CONSTANT, TWO READERS. It is the tail of a recipe's tooltip note and the
-// tail of the ERROR line an ingredient text falls back with, and the two must
-// not drift apart.
+// ONE CONSTANT, TWO READERS. It closes every recipe note whose ingredient list
+// moved, and it is the tail of the ERROR line an ingredient text falls back
+// with, and the two must not drift apart. In a note it is part of the phrase
+// rather than a phrase of its own, so a translator has the whole tooltip line in
+// one entry: a language that puts no space between two sentences could not take
+// back one this library joined them with.
 const recipeChangeSentence = "Changing a recipe empties an assembling machine's input slots of anything the new list does not use."
 
 // fallbackNote is the trailing line a prototype whose stored value was set
@@ -882,28 +886,29 @@ const recipeChangeSentence = "Changing a recipe empties an assembling machine's 
 // typed something the library could not use had nothing where they look saying
 // the game is not what they asked for.
 //
-// ENGLISH LITERALS, NEVER A LOCALE KEY, and that is measured rather than
-// preferred. On 2.0.77 a localised string holding an UNDEFINED key drops the
-// whole prototype description silently: no Unknown key marker, no empty line,
-// the title and the ingredients still drawn, exit 0, and the engine's own dump
-// holding the description verbatim, so no gate in this repository could see it.
-// A key wrapped as {"?", {key}, "literal"} survives, but the library has no
-// localisation channel for prototype prose at all: appendLocalised wraps a
-// consumer's own Description as a literal too, and INVENTING a key would make
-// every consumer owe an entry whose absence deletes the sentence it was meant
-// to carry. Every sentence this library composes onto a SETTING is already an
-// English literal for the same reason.
+// A KEY WITH THE ENGLISH BEHIND IT, AND NEVER A BARE KEY. Measured on 2.0.77 and
+// again on 2.1.28, a localised string holding an UNDEFINED key drops the whole
+// prototype description silently: no Unknown key marker, no empty line, the
+// title and the ingredients still drawn, exit 0, and --dump-data holding the
+// description verbatim. That measurement used to be the reason this sentence
+// was an English literal and nothing else, and the two halves of the reason
+// have come apart. A key inside {"?", ..., "literal"} costs nothing where it is
+// undefined, which was recorded here all along; and a key under the consumer's
+// own section owes no consumer an entry, because its absence shows the English
+// rather than deleting it. So the sentence is translatable and the rule that
+// survives is about the wrapper: see phrase.go, which is the one place a
+// sentence of this library's meets a key.
 //
-// THE ONE KEY A PROTOTYPE DOES CARRY IS NOT INVENTED AND IS NOT THIS SENTENCE.
-// A note with no declared Description opens with descriptionRef's wrapper over
-// the prototype's own [recipe-description] or [technology-description] entry,
-// which is a key the author may already have written and owes nothing for; the
-// note itself is still the literal after it. See descriptionRef for the shape
-// and for the measurement that makes it safe.
+// AND THE PROTOTYPE'S OWN DESCRIPTION KEY IS STILL A DIFFERENT THING. A note
+// with no declared Description opens with descriptionRef's wrapper over the
+// prototype's own [recipe-description] or [technology-description] entry, which
+// is a key the author may already have written and owes nothing for. See
+// descriptionRef for the shape and for the measurement that makes it safe.
 //
-// THE TAIL IS SCOPED BY WHAT MOVED, not by what kind of prototype carries it:
-// destroysInputs is true only where the ingredient list itself changed. See
-// noteOn.
+// THE CLOSING SENTENCE IS SCOPED BY WHAT MOVED, not by what kind of prototype
+// carries it: destroysInputs is true only where the ingredient list itself
+// changed, so a sentence about an emptied assembling machine cannot be written
+// onto a prototype whose ingredient list did not move. See noteOn.
 //
 // IT NAMES NO TARGET, and that is measured rather than tidy. The sentence used
 // to say this mod's own choice applied instead, and on a recipe whose text sits
@@ -915,21 +920,20 @@ const recipeChangeSentence = "Changing a recipe empties an assembling machine's 
 // player had left the field alone. Naming the preset instead would mean
 // hoisting readDropdown above the composer, which resolve keeps deliberately
 // late; the generic is true without it.
-func fallbackNote(setting string, destroysInputs bool) string {
-	note := "The stored value of " + setting +
-		" could not be used, so the game loaded as though that setting had been left alone. The reason is in the log."
-	return withDestruction(note, destroysInputs)
+func fallbackNote(setting string, destroysInputs bool) said {
+	if destroysInputs {
+		return say(valueSetAsideRecipe, setting)
+	}
+	return say(valueSetAside, setting)
 }
 
-// withDestruction is the one place the engine's own permanent cost is joined to
-// a note, so a sentence about an emptied assembling machine cannot be written
-// onto a prototype whose ingredient list did not move. See noteOn.
-func withDestruction(note string, destroysInputs bool) string {
-	if destroysInputs {
-		return note + " " + recipeChangeSentence
-	}
-	return note
-}
+const valueSetAsideText = "The stored value of __1__ could not be used," +
+	" so the game loaded as though that setting had been left alone. The reason is in the log."
+
+var (
+	valueSetAside       = phrase{"note-value-set-aside", valueSetAsideText}
+	valueSetAsideRecipe = phrase{"note-value-set-aside-recipe", valueSetAsideText + " " + recipeChangeSentence}
+)
 
 // The notes an ENVIRONMENTAL degradation leaves in the prototype's own
 // description, in the voice fallbackNote established and for the same reason:
@@ -998,9 +1002,10 @@ func withDestruction(note string, destroysInputs bool) string {
 // differently or not at all (their third migration assessment, finding 22). The
 // three lines named above are that sentence, composed here, so the exclusion is
 // now backed by the library's own output.
-func packDroppedNote(name string) string {
-	return "This game has no " + name + ", so this research was priced without it. The reason is in the log."
-}
+func packDroppedNote(name string) said { return say(packDropped, name) }
+
+var packDropped = phrase{"note-pack-dropped",
+	"This game has no __1__, so this research was priced without it. The reason is in the log."}
 
 // packlessSourceNote is what a technology carries when the cost it copies named
 // science packs and this game has none of them.
@@ -1024,10 +1029,11 @@ func packDroppedNote(name string) string {
 // library did next and is true at that point in the walk. The note is
 // PLAYER-FACING and is read after the whole resolution, beside numbers the
 // player may have moved. Same event, two readers, two moments.
-func packlessSourceNote(source string) string {
-	return "This game has none of the science packs the " + source +
-		" cost names, so that cost was not used to price this research. The reason is in the log."
-}
+func packlessSourceNote(source string) said { return say(sourcePackless, source) }
+
+var sourcePackless = phrase{"note-source-packless",
+	"This game has none of the science packs the __1__ cost names," +
+		" so that cost was not used to price this research. The reason is in the log."}
 
 // unpricedSourceNote is what a technology carries when NOT ONE source in the
 // chosen tier's ladder handed this library a cost it could copy: the research
@@ -1068,10 +1074,11 @@ func packlessSourceNote(source string) string {
 //
 // AND IT TAKES NO ARGUMENT AT ALL, for the reason packlessNote takes none:
 // there is no source to name, because not one of them answered.
-func unpricedSourceNote() string {
-	return "No technology this research takes its cost from carries a cost this mod can use here," +
-		" so this research has no prerequisite and no copied cost. The reason is in the log."
-}
+func unpricedSourceNote() said { return say(sourceUnpriced) }
+
+var sourceUnpriced = phrase{"note-source-unpriced",
+	"No technology this research takes its cost from carries a cost this mod can use here," +
+		" so this research has no prerequisite and no copied cost. The reason is in the log."}
 
 // packlessNote is what a technology priced in NO science pack at all carries
 // when every pack it named was PUT TO THE GAME and the game had none of them.
@@ -1086,10 +1093,11 @@ func unpricedSourceNote() string {
 // are in the ERROR line, where an author reading a log can use them; a player
 // hovering a technology cannot act on a list of prototype names their mod set
 // does not have.
-func packlessNote() string {
-	return "This game has none of the science packs this research names, so it takes no science pack at all." +
-		" The reason is in the log."
-}
+func packlessNote() said { return say(researchPackless) }
+
+var researchPackless = phrase{"note-packless",
+	"This game has none of the science packs this research names, so it takes no science pack at all." +
+		" The reason is in the log."}
 
 // ingredientlessNote is packlessNote one prototype kind over: a RECIPE whose
 // every declared entry was put to the game and dropped, so what is emitted is a
@@ -1112,10 +1120,11 @@ func packlessNote() string {
 // walk asked the game about are in the ERROR line, where an author reading a
 // log can use them, and a player hovering a recipe cannot act on a list of
 // prototype names their mod set does not have.
-func ingredientlessNote() string {
-	return "This game has none of the ingredients this recipe names, so it costs nothing to craft." +
-		" The reason is in the log."
-}
+func ingredientlessNote() said { return say(recipeEmptied) }
+
+var recipeEmptied = phrase{"note-ingredientless",
+	"This game has none of the ingredients this recipe names, so it costs nothing to craft." +
+		" The reason is in the log. " + recipeChangeSentence}
 
 // unreadableSourceNote is what a technology whose copied cost could not be
 // decoded carries when there IS a declared cost behind it. It is not
@@ -1130,10 +1139,11 @@ func ingredientlessNote() string {
 // the walk knows, and all it knows, is that the copied cost did not price this
 // research. The ERROR line beside it (unreadableSourceLine) keeps the author's
 // wording and is unchanged.
-func unreadableSourceNote(source string) string {
-	return "The " + source + " cost this research copies cannot be read in this game," +
-		" so that cost was not used to price this research. The reason is in the log."
-}
+func unreadableSourceNote(source string) said { return say(sourceUnreadable, source) }
+
+var sourceUnreadable = phrase{"note-source-unreadable",
+	"The __1__ cost this research copies cannot be read in this game," +
+		" so that cost was not used to price this research. The reason is in the log."}
 
 // unreadableCopyNote is unreadableSourceNote's twin for the arm with NOTHING
 // declared behind it: a CostOf whose copied pack list this library cannot
@@ -1146,10 +1156,11 @@ func unreadableSourceNote(source string) string {
 // path the list was never decoded, so the library never asked the game about
 // any pack and does not know that. What it does know is that it could not read
 // the cost it was told to copy, and that is what the sentence says.
-func unreadableCopyNote(source string) string {
-	return "The " + source + " cost this research copies cannot be read in this game," +
-		" so it takes no science pack at all. The reason is in the log."
-}
+func unreadableCopyNote(source string) said { return say(copyUnreadable, source) }
+
+var copyUnreadable = phrase{"note-copy-unreadable",
+	"The __1__ cost this research copies cannot be read in this game," +
+		" so it takes no science pack at all. The reason is in the log."}
 
 // copiedCostNote is what a CostOfTech technology carries when the technology it
 // takes its cost from carries a note of its own.
@@ -1168,26 +1179,42 @@ func unreadableCopyNote(source string) string {
 // says neither, which is why it is not marked as a player's fallback in the
 // composer table: it names no field to go and fix, and the one it points at
 // does where there is one.
-func copiedCostNote(source string) string {
-	return "This research costs what " + source +
-		" costs, and the description of that research says what happened to its cost in this game."
-}
+func copiedCostNote(source string) said { return say(costCopied, source) }
+
+var costCopied = phrase{"note-cost-copied",
+	"This research costs what __1__ costs," +
+		" and the description of that research says what happened to its cost in this game."}
 
 // clampedItemNote and clampedFluidNote are one degradation with two ceilings,
 // and they are two sentences because "what one slot holds" is true of an item
 // stack and false of a fluid. The numbers are spelled here rather than
-// formatted, for the reason mergedOpening's own comment gives.
-func clampedItemNote(name string) string {
-	return "Two ingredients resolved onto " + name +
-		" and the total was above what one slot holds, so it was capped at " +
-		strconv.FormatInt(maxItemAmount, 10) + ". The reason is in the log."
+// formatted, for the reason mergedOpening's own comment gives, and each rides in
+// a slot, so a translation cannot carry a ceiling this library has moved.
+//
+// AN ITEM'S NOTE IS TWO SENTENCES TOO, because mergeIngredient and mergePack
+// both write it: a recipe whose list moved empties an assembling machine and a
+// research empties nothing. A fluid is only ever a recipe's.
+func clampedItemNote(name string, destroysInputs bool) said {
+	most := strconv.FormatInt(maxItemAmount, 10)
+	if destroysInputs {
+		return say(recipeAmountCapped, name, most)
+	}
+	return say(researchAmountCapped, name, most)
 }
 
-func clampedFluidNote(name string) string {
-	return "Two ingredients resolved onto " + name +
-		" and the total was above the largest amount the game can hold, so it was capped at 1e301." +
-		" The reason is in the log."
-}
+const amountCappedText = "Two ingredients resolved onto __1__ and the total was above what one slot holds," +
+	" so it was capped at __2__. The reason is in the log."
+
+var (
+	recipeAmountCapped   = phrase{"note-amount-capped-recipe", amountCappedText + " " + recipeChangeSentence}
+	researchAmountCapped = phrase{"note-amount-capped-research", amountCappedText}
+)
+
+func clampedFluidNote(name string) said { return say(recipeFluidCapped, name, "1e301") }
+
+var recipeFluidCapped = phrase{"note-fluid-capped",
+	"Two ingredients resolved onto __1__ and the total was above the largest amount the game can hold," +
+		" so it was capped at __2__. The reason is in the log. " + recipeChangeSentence}
 
 // resolve asks the World everything the plan needs to know and records what
 // degraded. The pass order IS the log order, and it is part of the contract
@@ -1200,8 +1227,8 @@ func (l *Lib) resolve(w World, prefix string) resolution {
 	// THE NOTE SLOTS ARE SIZED FROM THE DECLARATIONS, before the walk, so every
 	// index the walk hands to noteOn is in range by construction and the emit
 	// loop can read one per prototype without asking whether it exists.
-	res.recipeNotes = make([]string, len(l.recipes))
-	res.techNotes = make([]string, len(l.techs))
+	res.recipeNotes = make([]said, len(l.recipes))
+	res.techNotes = make([]said, len(l.techs))
 
 	// THE OVERLAY IS BUILT BEFORE ANY TEXT IS PARSED, which is the whole point
 	// of it: a player's text may name an item THIS plan emits, and data.raw
@@ -1338,7 +1365,7 @@ func (l *Lib) resolve(w World, prefix string) resolution {
 			// something false here; that this cost is the source's, and that
 			// the source's own tooltip says what happened to it, is true
 			// whichever note it was.
-			if res.techNotes[s] != "" {
+			if !res.techNotes[s].empty() {
 				res.noteOn(tgt, copiedCostNote(l.techs[s].emittedName(prefix)))
 			}
 			res.techs = append(res.techs, rt)
@@ -1494,7 +1521,7 @@ func (l *Lib) resolve(w World, prefix string) resolution {
 			// for the measurement this seam exists for.
 			if c := t.spec.CostFrom; c != nil {
 				unit, custom := l.customCost(l, w, text, &res, prefix, t, c,
-					costTier{has: true, unit: rt.unit, dropdown: setting.emittedName(prefix), chosen: chosen, source: source, note: noteBefore}, tgt)
+					&costTier{has: true, unit: rt.unit, dropdown: setting.emittedName(prefix), chosen: chosen, source: source, note: noteBefore}, tgt)
 				if custom {
 					rt.unit = unit
 				}
@@ -1579,7 +1606,7 @@ func (l *Lib) resolve(w World, prefix string) resolution {
 			// no tier the answer is always the custom cost: the three settings
 			// are the whole price, and the word default in each of them means
 			// that setting's own declaration.
-			rt.unit, _ = l.customCost(l, w, text, &res, prefix, t, t.spec.CostFrom, costTier{}, tgt)
+			rt.unit, _ = l.customCost(l, w, text, &res, prefix, t, t.spec.CostFrom, &costTier{}, tgt)
 			rt.hasUnit = true
 		}
 
@@ -1755,7 +1782,7 @@ func itemProto(prefix string, it itemDecl) Value {
 		kv("type", Str("item")),
 		kv("name", Str(it.emittedName(prefix))),
 	}
-	pairs = appendLocalised(pairs, "item", it.emittedName(prefix), it.spec.DisplayName, it.spec.Description, "")
+	pairs = appendLocalised(pairs, prefix, "item", it.emittedName(prefix), it.spec.DisplayName, it.spec.Description, said{})
 	if it.spec.Icon != "" {
 		pairs = append(pairs, kv("icon", Str(it.spec.Icon)))
 	}
@@ -1796,12 +1823,12 @@ func recipeProduct(prefix string, l *Lib, r recipeDecl) string {
 	return r.spec.ResultNamed
 }
 
-func recipeProto(prefix string, l *Lib, r recipeDecl, ings []resolvedIngredient, ct craftTime, unlocked bool, note string) Value {
+func recipeProto(prefix string, l *Lib, r recipeDecl, ings []resolvedIngredient, ct craftTime, unlocked bool, note said) Value {
 	pairs := []KV{
 		kv("type", Str("recipe")),
 		kv("name", Str(r.emittedName(prefix))),
 	}
-	pairs = appendLocalised(pairs, "recipe", r.emittedName(prefix), r.spec.DisplayName, r.spec.Description, note)
+	pairs = appendLocalised(pairs, prefix, "recipe", r.emittedName(prefix), r.spec.DisplayName, r.spec.Description, note)
 	if r.spec.Category != "" {
 		pairs = append(pairs, kv("category", Str(r.spec.Category)))
 	}
@@ -1896,12 +1923,12 @@ func extraWithout(extra []KV, key string) []KV {
 	return extra
 }
 
-func techProto(prefix string, l *Lib, w World, t techDecl, rt resolvedTech, note string) Value {
+func techProto(prefix string, l *Lib, w World, t techDecl, rt resolvedTech, note said) Value {
 	pairs := []KV{
 		kv("type", Str("technology")),
 		kv("name", Str(t.emittedName(prefix))),
 	}
-	pairs = appendLocalised(pairs, "technology", t.emittedName(prefix), t.spec.DisplayName, t.spec.Description, note)
+	pairs = appendLocalised(pairs, prefix, "technology", t.emittedName(prefix), t.spec.DisplayName, t.spec.Description, note)
 	if t.spec.Icon != "" {
 		pairs = append(pairs, kv("icon", Str(t.spec.Icon)))
 	}
@@ -2402,30 +2429,33 @@ func (r *resolution) retractPacklessLine(tgt noteTarget) {
 //
 // EVERY PARAMETER IS CHUNKED AND THE WHOLE IS GROUPED, because the engine
 // polices ONE STRING ELEMENT at 200 BYTES on a data-stage prototype and the
-// three notes a RECIPE can carry reach 229, 229 and 246 bytes before any name
-// goes into them: before the splitter, no consumer on any mod name could bind a
-// text setting to a recipe's ingredient list and have the resulting fallback
-// load at all. Each figure is a sentence of its own plus one space plus the 100
-// bytes of recipeChangeSentence: 128 + 1 + 100 for fallbackNote, 128 + 1 + 100
-// for clampedItemNote and 145 + 1 + 100 for clampedFluidNote.
+// four notes a RECIPE can carry reach 229, 229, 246 and 213 bytes before any
+// name goes into them: before the splitter, no consumer on any mod name could
+// bind a text setting to a recipe's ingredient list and have the resulting
+// fallback load at all. Each figure is a sentence of its own plus one space plus
+// the 100 bytes of recipeChangeSentence: 128 + 1 + 100 for fallbackNote,
+// 128 + 1 + 100 for clampedItemNote, 145 + 1 + 100 for clampedFluidNote and
+// 112 + 1 + 100 for ingredientlessNote.
 //
-// THE TAIL IS WHAT MOVED AND NOT WHAT CARRIES IT, which is withDestruction's
-// whole rule and is why those three are MAXIMA rather than fixed widths. A
+// THE CLOSING SENTENCE IS ABOUT WHAT MOVED AND NOT ABOUT WHAT CARRIES IT, which
+// is why the first of those is a MAXIMUM rather than a fixed width. A
 // recipe whose CRAFTING TIME fell back takes fallbackNote with destroysInputs
 // false (craftTimeNumber in customize.go), so its note is the bare 128 bytes
-// and no tail at all: an ingredient list that did not move empties no
-// assembling machine. TestFallbackNoteShape pins both halves of that.
+// and no closing sentence at all: an ingredient list that did not move empties
+// no assembling machine. TestFallbackNoteShape pins both halves of that.
 //
-// A TECHNOLOGY's notes never take the tail, because a research costs no
+// A TECHNOLOGY's notes never take it, because a research costs no
 // assembling machine anything, and the longest of them before a name goes in is
 // unpricedSourceNote's 168, which takes no name at all and so is one element on
 // every mod set; it is chunked all the same, because nothing here decides per
 // sentence. See localisedChunkBudget and chunkLocalised for the measurement and
 // for the properties the split has by construction.
 //
-// THE DESCRIPTION AND THE NOTE ARE CHUNKED SEPARATELY, so the newline stays at
-// the head of the note's first chunk; a short description with a short note is
-// two parameters and keeps the shape it always had.
+// THE DESCRIPTION AND THE NOTE ARE CHUNKED SEPARATELY, and the note's chunks sit
+// INSIDE its own wrapper as the English alternative, so the newline stays at the
+// head of the note's first chunk and a note is ONE parameter whatever its
+// length: said.onPrototype is where, and where the one case that is more than
+// one parameter (a mod name too long for the key) is answered.
 //
 // THE GROUPING HELPER RATHER THAN THE FLAT ONE, because the parameter count
 // here is UNBOUNDED: a consumer's Description is unbounded, and a long one is
@@ -2434,23 +2464,31 @@ func (r *resolution) retractPacklessLine(tgt noteTarget) {
 // the 21st of either refuses the load by name, and a description holding 421
 // tables at depth 3 loads, so there is no global table budget) by keeping the
 // first nineteen parameters and handing the rest to a nested group in the
-// twentieth slot. That is 19*(d-1)+20 parameters at depth d, so 381 chunks at
-// the measured depth ceiling of 20, which is 68,580 bytes of one description at
-// 180 bytes a chunk. Past that it is a consumer's own declared description that
-// refuses, and it refuses on DEPTH rather than on the element rule.
-func appendLocalised(pairs []KV, kind, name, displayName, description, note string) []KV {
+// twentieth slot. That is 19*(d-1)+20 parameters at d tables deep, and a chunk
+// inside the deepest table is a level of its own, so the tables run to nineteen
+// and a description to 362 chunks, which is 65,160 bytes at 180 bytes a chunk.
+// Past that it is a consumer's own declared description that refuses, and it
+// refuses on DEPTH rather than on the element rule.
+//
+// BESIDE A NOTE THE CEILING COMES FOUR TABLES SOONER, because the note is the
+// last parameter and so stands in the deepest group, and it is four tables deep
+// itself where its value is long enough to be chunked: the wrapper, the group
+// holding the line break, the key, and the value's own group. That leaves 285
+// chunks, or 51,300 bytes. TestADescriptionBesideANoteStaysInsideTheDepthCeiling
+// holds both numbers and says how they were measured.
+func appendLocalised(pairs []KV, prefix, kind, name, displayName, description string, note said) []KV {
 	if displayName != "" {
 		pairs = append(pairs, kv("localised_name", localised(displayName)))
 	}
 	switch {
-	case description != "" && note != "":
+	case description != "" && !note.empty():
 		params := localisedChunks(description)
-		params = append(params, localisedChunks("\n"+note)...)
+		params = append(params, note.onPrototype(prefix, "\n")...)
 		pairs = append(pairs, kv("localised_description", localisedGroup(params)))
 	case description != "":
 		pairs = append(pairs, kv("localised_description", localised(description)))
-	case note != "":
-		params := localisedChunks(note)
+	case !note.empty():
+		params := note.onPrototype(prefix, "")
 		// The key form is dropped rather than composed where it would not fit
 		// the engine's element ceiling, which leaves the shape this arm had
 		// before the wrapper existed. See descriptionRef.
@@ -2882,7 +2920,7 @@ func mergeIngredient(res *resolution, tgt noteTarget, list []resolvedIngredient,
 			// tooltip carries a note.
 			if sum > maxFluidAmount {
 				res.logs = append(res.logs, mergedFluidClamp(subject, add.name, from))
-				res.noteOn(tgt, withDestruction(clampedFluidNote(add.name), true))
+				res.noteOn(tgt, clampedFluidNote(add.name))
 				sum = maxFluidAmount
 			}
 			list[i].fluid = sum
@@ -2892,7 +2930,7 @@ func mergeIngredient(res *resolution, tgt noteTarget, list []resolvedIngredient,
 		sum := addAmounts(list[i].amount, add.amount)
 		if sum > maxItemAmount {
 			res.logs = append(res.logs, mergedItemClamp(subject, add.name, list[i].amount, add.amount))
-			res.noteOn(tgt, withDestruction(clampedItemNote(add.name), true))
+			res.noteOn(tgt, clampedItemNote(add.name, true))
 			sum = maxItemAmount
 		}
 		list[i].amount = sum
@@ -2924,7 +2962,7 @@ func mergePack(res *resolution, tgt noteTarget, list ingredientList, subject str
 		// machine anything, so the note carries no destruction sentence.
 		if sum > maxItemAmount {
 			res.logs = append(res.logs, mergedItemClamp(subject, add.name, list[i].amount, add.amount))
-			res.noteOn(tgt, clampedItemNote(add.name))
+			res.noteOn(tgt, clampedItemNote(add.name, false))
 			sum = maxItemAmount
 		}
 		list[i].amount = sum

@@ -199,3 +199,35 @@ fn a_fixture_worlds_answer_reaches_the_ops() {
     }
     assert_eq!(recipes, 1, "the plan emitted no recipe to check");
 }
+
+/// A CONSUMER'S HOST TEST CAN ASK WHAT THERE IS TO TRANSLATE AND WHETHER A
+/// TRANSLATION HOLDS, from outside the crate and off the plan it already builds
+/// here. This is the pattern docs/usage.md shows.
+#[test]
+fn a_translation_is_checked_from_a_host_test() {
+    let names = "[mod-setting-name]\nmymod-parts=Parts\n[mod-setting-description]\nmymod-parts=What a widget is made of.\n";
+    let template = plan().locale_template("mymod");
+    assert!(template.contains("\n[mymod-fkrecipes]\n"));
+
+    let complete = format!("{names}{template}");
+    assert_eq!(plan().check_locale("mymod", &complete), [""; 0]);
+    assert_eq!(plan().missing_translations("mymod", &complete), [""; 0]);
+
+    // A mod that translates nothing hears of it only where it asks.
+    assert_eq!(plan().check_locale("mymod", names), [""; 0]);
+    assert!(!plan().missing_translations("mymod", names).is_empty());
+
+    // And a translated `default` is a finding, of the file in the player's
+    // language on its own as well.
+    let lost = format!(
+        "{names}[mymod-fkrecipes]\ntext-switch-own-list=Bei Standard gilt die Liste der Mod.\n"
+    );
+    assert_eq!(
+        fkrecipes::check_translation("mymod", &lost),
+        plan().check_locale("mymod", &lost)
+    );
+    assert_eq!(
+        plan().check_locale("mymod", &lost),
+        ["the [mymod-fkrecipes] entry text-switch-own-list does not say default; that is what a player types into the setting, so it is the same in every language"]
+    );
+}

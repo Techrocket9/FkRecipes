@@ -76,6 +76,14 @@ const localeAdvisoryCap = 100
 // or technologies, so the silence is structural: there is no exclusion to
 // forget. See descriptionRef.
 //
+// THE LIBRARY'S OWN SENTENCES ARE A FOURTH CLASS, and one it does police: an
+// entry under [<mod>-fkrecipes] that matches no sentence, is blank, loses a
+// value or a word the player types is a finding, and so is a section that was
+// meant to be that one. An ABSENT entry is not, because the sentence then reads
+// in English and a mod that translates nothing owes nothing. MissingTranslations
+// is the report that names those, and LocaleTemplate is the list. See
+// translationFindings.
+//
 // A DESCRIPTION IS OPTIONAL HERE, AND THAT IS A DELIBERATE DIVERGENCE from
 // BetterBeltBalancer, which requires one. The engine's failure mode for a
 // missing description is a lost tooltip, not an `Unknown key` render in the
@@ -270,7 +278,11 @@ func (l *Lib) checkLocale(modName string, cfg string, handRolled []string, compl
 		}
 	}
 
-	// (4): <setting>-<value> is a FLAT namespace, so two settings whose names
+	// (4): this library's own sentences, where the file translates any. An
+	// entry that is there and wrong is a finding; one that is not there is not.
+	findings = append(findings, translationFindings(prefix, sections)...)
+
+	// (5): <setting>-<value> is a FLAT namespace, so two settings whose names
 	// are prefixes of one another can produce one key for two values, and the
 	// engine keeps whichever came last. Nothing catches that but this.
 	type producedKey struct{ key, owner string }
@@ -484,16 +496,16 @@ func (l *Lib) checkComposedTextLines(prefix string) []string {
 // instead, so a guard that always looked for it would report a defect on every
 // plan the customizer was designed for; one that never looked for it would stop
 // watching the compositions that do carry it, which is every other shape.
-func (l *Lib) guardedTextDescription(prefix string) (desc Value, switchLine string, ingredients, ladder, ok bool) {
+func (l *Lib) guardedTextDescription(prefix string) (desc Value, switchLine said, ingredients, ladder, ok bool) {
 	for i, s := range l.settings {
 		if s.kind.isText() {
 			line := l.textSwitchLine(i)
 			ing := s.kind == settingIngredients
 			lad := l.textCarriesLadderLine(i)
-			return textDescription(l.settingDescriptionHead(i, s.emittedName(prefix)), "", line, ing, lad), line, ing, lad, true
+			return textDescription(prefix, l.settingDescriptionHead(i, s.emittedName(prefix)), "", line, ing, lad), line, ing, lad, true
 		}
 	}
-	return Value{}, "", false, false, false
+	return Value{}, said{}, false, false, false
 }
 
 // composedTextLinesMissing is the guard's rule over one composition.
@@ -510,23 +522,27 @@ func (l *Lib) guardedTextDescription(prefix string) (desc Value, switchLine stri
 // two could then disagree about which shape they are looking at. The switch
 // line cannot answer it in any case: it says a dropdown decides without saying
 // which kind of dropdown, and the kind is the whole of the rule.
-func composedTextLinesMissing(desc Value, switchLine string, ingredients, ladder bool) []string {
+func composedTextLinesMissing(desc Value, switchLine said, ingredients, ladder bool) []string {
 	var out []string
 	// THE ORDER IS THE COMPOSITION'S OWN, so a description that lost more than
 	// one of them reports them in the order a reader would have met them, and
 	// the ladder line is asked for FIRST or not at all, which is where it sits.
-	want := make([]struct{ line, missing string }, 0, 4)
+	type owed struct {
+		line    said
+		missing string
+	}
+	want := make([]owed, 0, 4)
 	if ladder {
-		want = append(want, struct{ line, missing string }{
+		want = append(want, owed{
 			textLadderLine(ingredients), "no line about a name in the list this game does not have"})
 	}
 	want = append(want,
-		struct{ line, missing string }{textFormatLine(ingredients), "no line about the format and the length limit"},
-		struct{ line, missing string }{switchLine, "no line about which field decides while the text says default"},
-		struct{ line, missing string }{textFallbackLine, "no line about what happens to a text this mod cannot use"},
+		owed{textFormatLine(ingredients), "no line about the format and the length limit"},
+		owed{switchLine, "no line about which field decides while the text says default"},
+		owed{say(textFallbackLine), "no line about what happens to a text this mod cannot use"},
 	)
 	for _, w := range want {
-		if !localisedCarries(desc, w.line) {
+		if !localisedCarries(desc, w.line.text("\n")) {
 			out = append(out, "the library composes "+w.missing+
 				" onto a text setting's description; a text setting's description carries one,"+
 				" so this is a defect in fkrecipes and not in this locale file")

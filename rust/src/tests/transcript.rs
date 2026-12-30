@@ -3,12 +3,150 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use crate::op::{Op, PathEl};
+use crate::phrase::Said;
 use crate::value::{Value, MAX_EXACT_INT};
 
 // The transcript is how a test reads an Op stream: one line per op, values
 // rendered in the order the planner built them. The Go mirror renders the
 // same lines from the same plan, which is what "the two halves agree" means
 // before the packaged mirror harness exists to say it in Lua.
+
+// THE SHAPE A SENTENCE IS EMITTED IN, spelled out here and taken from nothing.
+//
+// Every transcript in this suite that carries one of the library's own
+// sentences composes it through the helpers below, so the wrapper is written
+// once and the ENGLISH and the ID are written where they are asserted. The Go
+// half holds the same helpers under the same names.
+
+/// One sentence on a SETTING as a transcript prints it: the key with its values
+/// behind a line break, and the English as ONE string.
+pub(crate) fn sentence_as(id: &str, english: &str, values: &[&str]) -> String {
+    sentence_led("\n", id, &format!("\"\n{}\"", english), &quoted(values))
+}
+
+/// The wrapper itself, for a lead other than a line break and for values and a
+/// fallback that are tables of their own. Everything but the lead arrives
+/// rendered.
+pub(crate) fn sentence_led(lead: &str, id: &str, fallback: &str, values: &[String]) -> String {
+    let mut key = format!("[\"steelworks-fkrecipes.{}\"", id);
+    for v in values {
+        key.push_str(", ");
+        key.push_str(v);
+    }
+    key.push(']');
+    if !lead.is_empty() {
+        key = format!("[\"\", \"{}\", {}]", lead, key);
+    }
+    format!("[\"?\", {}, {}]", key, fallback)
+}
+
+fn quoted(values: &[&str]) -> Vec<String> {
+    values.iter().map(|v| format!("\"{}\"", v)).collect()
+}
+
+/// One note on a PROTOTYPE as a transcript prints it, standing alone: no line
+/// break, and the English split the way the chunker splits it, inside a group
+/// where that is more than one piece.
+pub(crate) fn note_as(id: &str, english: &str, values: &[&str]) -> String {
+    note_led("", id, english, values)
+}
+
+fn note_led(lead: &str, id: &str, english: &str, values: &[&str]) -> String {
+    let text = format!("{}{}", lead, english);
+    let mut fallback = chunked_params(&text);
+    if crate::value::chunk_localised(&text).len() > 1 {
+        fallback = format!("[\"\", {}]", fallback);
+    }
+    sentence_led(lead, id, &fallback, &quoted(values))
+}
+
+/// A note taken from its composer, for a transcript that is about WHICH note a
+/// prototype carries and leaves the sentence to the test that pins it. `lead`
+/// is a line break under an author's own `description` and nothing otherwise.
+pub(crate) fn note_of(lead: &str, note: &Said) -> String {
+    let values: Vec<&str> = note
+        .values
+        .iter()
+        .map(|v| match v {
+            Value::Str(s) => s.as_str(),
+            _ => panic!("a note carries a value that is not a string: {:?}", v),
+        })
+        .collect();
+    note_led(lead, note.phrase.id, &note.text(""), &values)
+}
+
+/// Whether a composed parameter is this sentence, whole.
+pub(crate) fn says_as(v: &Value, line: &Said) -> bool {
+    *v == line.on_setting("steelworks-", "\n")
+}
+
+/// Whether a rendered description holds this sentence's English, which is what
+/// a player with no translation reads.
+pub(crate) fn carries(rendered: &str, line: &Said) -> bool {
+    rendered.contains(&line.text("\n"))
+}
+
+/// The default line, which opens the composition under the consumer's own entry.
+pub(crate) fn want_default(list: &str) -> String {
+    sentence_as("default-line", &format!("default: {}", list), &[list])
+}
+
+/// The line under an ingredient preset's label. It is the one sentence with a
+/// lead of its own: a line break and the two spaces that indent it under the
+/// label.
+pub(crate) fn want_to_type(list: &str) -> String {
+    sentence_led(
+        "\n  ",
+        "preset-to-type",
+        &format!("\"\n  to type: {}\"", list),
+        &quoted(&[list]),
+    )
+}
+
+/// One cost preset's line, whose two values are localised strings of their own:
+/// the option's label and the technology's name. No source is the fallback.
+pub(crate) fn want_cost_preset(setting: &str, value: &str, source: &str) -> String {
+    let label = format!(
+        "[\"?\", [\"string-mod-setting.{}-{}\"], \"{}\"]",
+        setting, value, value
+    );
+    if source.is_empty() {
+        return sentence_led(
+            "\n",
+            "preset-fallback-cost",
+            &format!("[\"\", \"\n\", {}, \": the fallback cost\"]", label),
+            core::slice::from_ref(&label),
+        );
+    }
+    let tech = format!("[\"?\", [\"technology-name.{}\"], \"{}\"]", source, source);
+    sentence_led(
+        "\n",
+        "preset-cost",
+        &format!("[\"\", \"\n\", {}, \": cost of \", {}]", label, tech),
+        &[label, tech],
+    )
+}
+
+/// A research number's line with no dropdown beside it.
+pub(crate) fn want_range(lowest: &str, highest: &str) -> String {
+    sentence_as(
+        "number-range",
+        &format!("A whole number from {} to {}.", lowest, highest),
+        &[lowest, highest],
+    )
+}
+
+/// The same field's line beside a dropdown.
+pub(crate) fn want_number_switch(side: &str, highest: &str) -> String {
+    sentence_as(
+        &format!("number-switch-{}", side),
+        &format!(
+            "Leave this at 0 and the option chosen {} supplies the number; otherwise a whole number up to {}.",
+            side, highest
+        ),
+        &[highest],
+    )
+}
 
 /// The lines this library composes onto a text setting's description, after the
 /// default list: what a name this game does not have costs the list, on the
@@ -20,68 +158,152 @@ use crate::value::{Value, MAX_EXACT_INT};
 /// follows the KIND of the dropdown beside the field rather than whether there
 /// is one. An INGREDIENT dropdown discloses the ladder itself, over the presets
 /// a player is choosing between, so an ingredient text beside one does not
-/// repeat it: that is [`WANT_TEXT_TAIL_ABOVE`] and [`WANT_TEXT_TAIL_BELOW`]. A
-/// COST dropdown renders no list and discloses nothing, so a packs text beside
-/// one keeps the line. [`WANT_TEXT_TAIL`] and [`WANT_PACKS_TAIL`] are the
-/// standalone shape and both carry it.
+/// repeat it. A COST dropdown renders no list and discloses nothing, so a packs
+/// text beside one keeps the line.
 ///
 /// THE FORMAT LINE AND THE LADDER LINE ARE PER KIND, which is why there is a
-/// `PACKS` tail beside every `TEXT` one: the word `none` empties an ingredient
-/// list and is REFUSED on a pack list, so naming it there would be telling a
-/// player to type a word the library turns down, and a packs ladder is about a
-/// pack and a research that takes fewer of them rather than about a craft.
+/// packs spelling of each: the word `none` empties an ingredient list and is
+/// REFUSED on a pack list, so naming it there would be telling a player to type
+/// a word the library turns down, and a packs ladder is about a pack and a
+/// research that takes fewer of them rather than about a craft.
 ///
-/// SPELLED OUT HERE RATHER THAN TAKEN FROM THE SOURCE, which is the whole
-/// point of a golden: `text_format_line` builds the number from `MAX_TEXT`, so
-/// a test that asked it for the sentence would move with any edit to either.
-/// These bytes are the contract, the Go twin carries the same ones, and the
-/// mirror compares the two transcripts.
+/// SPELLED OUT HERE RATHER THAN TAKEN FROM THE SOURCE, which is the whole point
+/// of a golden: the number comes from `MAX_TEXT`, so a test that asked the
+/// library for the sentence would move with any edit to either. These bytes are
+/// the contract, the Go twin carries the same ones, and the mirror compares the
+/// two transcripts.
+pub(crate) fn want_text_ladder(ingredients: bool) -> String {
+    if ingredients {
+        sentence_as("text-ladder-ingredients", "An entry your mods lack takes the mod's next name for it or is left out; two landing on one name are added, so what you craft can be shorter than shown.", &[])
+    } else {
+        sentence_as("text-ladder-packs", "A pack your mods lack takes the mod's next name for it or is left out; two landing on one pack are added, so the research can take fewer packs than shown.", &[])
+    }
+}
+
+/// See [`want_text_ladder`].
+pub(crate) fn want_text_format(ingredients: bool) -> String {
+    if ingredients {
+        sentence_as("text-format-ingredients", "Internal names, as on the default line, up to 2000 characters. The word none empties the list, so the recipe costs nothing to craft.", &["2000"])
+    } else {
+        sentence_as(
+            "text-format-packs",
+            "Internal names, as on the default line, up to 2000 characters.",
+            &["2000"],
+        )
+    }
+}
+
+/// Which field decides while a text setting holds the reserved word. TWO
+/// SENTENCES FOR THE TWO SIDES AND NOT ONE WITH A WORD IN IT: "above" is not a
+/// value a translator can place, so each direction has a key of its own. An
+/// empty side is the text setting with no dropdown beside it.
+pub(crate) fn want_switch(side: &str) -> String {
+    if side.is_empty() {
+        return sentence_as(
+            "text-switch-own-list",
+            "Leave this as default and this mod's own list applies; anything else applies instead.",
+            &[],
+        );
+    }
+    sentence_as(
+        &format!("text-switch-{}", side),
+        &format!(
+            "Leave this as default and the option chosen {} decides; anything else applies instead.",
+            side
+        ),
+        &[],
+    )
+}
+
+/// What a text the library cannot use costs.
+pub(crate) fn want_text_fallback() -> String {
+    sentence_as("text-set-aside", "Text this mod cannot use is set aside as though it said default; the reason is in the log or the load error.", &[])
+}
+
+/// The ladder disclosure under a dropdown's ingredient presets.
+pub(crate) fn want_dropdown_ladder() -> String {
+    sentence_as("dropdown-ladder", "An entry your mods lack takes the mod's next name for it or is left out; two landing on one name are added, so an option can craft a shorter list than it shows.", &[])
+}
+
+/// The dropdown's own closing line, naming the setting that takes it over.
+pub(crate) fn want_dropdown_switch(side: &str) -> String {
+    sentence_as(
+        &format!("dropdown-switch-{}", side),
+        &format!(
+            "The setting {} applies instead while it does not say default.",
+            side
+        ),
+        &[],
+    )
+}
+
+/// One MARKER of a golden, expanded to the composition it stands for, or `None`
+/// for text in angle brackets that is not one.
 ///
-/// A golden writes [`TEXT_TAIL`] where these belong and `assert_composed`
-/// expands it, because a `&[&str]` of raw strings cannot concatenate a
-/// constant the way the Go twin's `+` does.
-pub(crate) const WANT_TEXT_TAIL: &str = concat!(
-    r#", "\nAn entry your mods lack takes the mod's next name for it or is left out; two landing on one name are added, so what you craft can be shorter than shown.""#,
-    r#", "\nInternal names, as on the default line, up to 2000 characters. The word none empties the list, so the recipe costs nothing to craft.""#,
-    r#", "\nLeave this as default and this mod's own list applies; anything else applies instead.""#,
-    r#", "\nText this mod cannot use is set aside as though it said default; the reason is in the log or the load error.""#
-);
+/// A golden writes a marker because a `&[&str]` of raw strings cannot
+/// concatenate a call the way the Go twin's `+` does. The words in it are the
+/// words a player reads, and what each expands to is written out above.
+fn marker(m: &str) -> Option<String> {
+    let text_tail = |ingredients: bool, ladder: bool, side: &str| {
+        let mut out = String::new();
+        if ladder {
+            out.push_str(", ");
+            out.push_str(&want_text_ladder(ingredients));
+        }
+        for line in [
+            want_text_format(ingredients),
+            want_switch(side),
+            want_text_fallback(),
+        ] {
+            out.push_str(", ");
+            out.push_str(&line);
+        }
+        out
+    };
+    match m {
+        // THE TAILS OF THE STANDALONE SHAPE carry the ladder line, and the two
+        // beside an ingredient dropdown do not.
+        "text tail" => return Some(text_tail(true, true, "")),
+        "packs tail" => return Some(text_tail(false, true, "")),
+        "text tail above" => return Some(text_tail(true, false, "above")),
+        "text tail below" => return Some(text_tail(true, false, "below")),
+        "dropdown ladder" => return Some(want_dropdown_ladder()),
+        "setting above" => return Some(want_dropdown_switch("above")),
+        "setting below" => return Some(want_dropdown_switch("below")),
+        _ => {}
+    }
+    if let Some(list) = m.strip_prefix("default: ") {
+        return Some(want_default(list));
+    }
+    if let Some(list) = m.strip_prefix("to type: ") {
+        return Some(want_to_type(list));
+    }
+    if let Some(bounds) = m.strip_prefix("whole number ") {
+        let (lowest, highest) = bounds.split_once(" to ")?;
+        return Some(want_range(lowest, highest));
+    }
+    if let Some(preset) = m.strip_prefix("cost ") {
+        let mut words = preset.split(' ');
+        let (setting, value) = (words.next()?, words.next()?);
+        return Some(want_cost_preset(setting, value, words.next().unwrap_or("")));
+    }
+    None
+}
 
-/// The same tail on a PACKS setting, whose format line stops at the ceiling.
-pub(crate) const WANT_PACKS_TAIL: &str = concat!(
-    r#", "\nA pack your mods lack takes the mod's next name for it or is left out; two landing on one pack are added, so the research can take fewer packs than shown.""#,
-    r#", "\nInternal names, as on the default line, up to 2000 characters.""#,
-    r#", "\nLeave this as default and this mod's own list applies; anything else applies instead.""#,
-    r#", "\nText this mod cannot use is set aside as though it said default; the reason is in the log or the load error.""#
-);
-
-/// The same tail on a text setting that has a DROPDOWN beside it: the switch
-/// line names which way the settings screen sorts the two.
-pub(crate) const WANT_TEXT_TAIL_ABOVE: &str = concat!(
-    r#", "\nInternal names, as on the default line, up to 2000 characters. The word none empties the list, so the recipe costs nothing to craft.""#,
-    r#", "\nLeave this as default and the option chosen above decides; anything else applies instead.""#,
-    r#", "\nText this mod cannot use is set aside as though it said default; the reason is in the log or the load error.""#
-);
-
-/// The same tail again with the dropdown sorting BELOW the text setting, which
-/// is what a legacy dropdown ordered after a generated setting produces.
-pub(crate) const WANT_TEXT_TAIL_BELOW: &str = concat!(
-    r#", "\nInternal names, as on the default line, up to 2000 characters. The word none empties the list, so the recipe costs nothing to craft.""#,
-    r#", "\nLeave this as default and the option chosen below decides; anything else applies instead.""#,
-    r#", "\nText this mod cannot use is set aside as though it said default; the reason is in the log or the load error.""#
-);
-
-/// What a golden writes where [`WANT_TEXT_TAIL`] belongs.
-pub(crate) const TEXT_TAIL: &str = "<text tail>";
-
-/// What a golden writes where [`WANT_PACKS_TAIL`] belongs.
-pub(crate) const PACKS_TAIL: &str = "<packs tail>";
-
-/// What a golden writes where [`WANT_TEXT_TAIL_ABOVE`] belongs.
-pub(crate) const TEXT_TAIL_ABOVE: &str = "<text tail above>";
-
-/// What a golden writes where [`WANT_TEXT_TAIL_BELOW`] belongs.
-pub(crate) const TEXT_TAIL_BELOW: &str = "<text tail below>";
+/// A golden line with every [`marker`] in it expanded.
+fn expanded(w: &str) -> String {
+    let mut out = String::new();
+    let mut rest = w;
+    while let Some(open) = rest.find('<') {
+        let close = open + rest[open..].find('>').expect("a marker does not close");
+        out.push_str(&rest[..open]);
+        let m = &rest[open + 1..close];
+        out.push_str(&marker(m).unwrap_or_else(|| panic!("no marker reads <{}>", m)));
+        rest = &rest[close + 1..];
+    }
+    out.push_str(rest);
+    out
+}
 
 pub(crate) fn transcript(ops: &[Op]) -> Vec<String> {
     let mut lines = Vec::with_capacity(ops.len());
@@ -204,17 +426,12 @@ pub(crate) fn field(v: &Value, key: &str) -> Option<Value> {
 /// A composed description carries REAL newlines, which a raw string literal
 /// cannot hold and a quoted one would drown in backslashes: the expectations
 /// written against it use `\n` and this puts the character back before
-/// comparing.
+/// comparing. They also write a [`marker`] where one of the library's own
+/// sentences belongs.
 pub(crate) fn assert_composed(got: &[String], want: &[&str]) {
     let want: Vec<String> = want
         .iter()
-        .map(|w| {
-            w.replace(TEXT_TAIL_ABOVE, WANT_TEXT_TAIL_ABOVE)
-                .replace(TEXT_TAIL_BELOW, WANT_TEXT_TAIL_BELOW)
-                .replace(TEXT_TAIL, WANT_TEXT_TAIL)
-                .replace(PACKS_TAIL, WANT_PACKS_TAIL)
-                .replace("\\n", "\n")
-        })
+        .map(|w| expanded(w).replace("\\n", "\n"))
         .collect();
     let refs: Vec<&str> = want.iter().map(|s| s.as_str()).collect();
     assert_lines(got, &refs);
@@ -318,7 +535,7 @@ pub(crate) fn note_in(kind: &str, name: &str, setting: &str, destroys_inputs: bo
     format!(
         r#"localised_description=["", {}, {}], "#,
         description_ref_in(kind, name),
-        chunked_params(&crate::data::fallback_note(setting, destroys_inputs))
+        note_of("", &crate::data::fallback_note(setting, destroys_inputs))
     )
 }
 
@@ -351,7 +568,7 @@ pub(crate) fn chunked_params(text: &str) -> String {
 /// One ERROR line with the tail a RECIPE'S INGREDIENT TEXT carries and no other
 /// fallback does.
 pub(crate) fn with_recipe_tail(line: &str) -> String {
-    format!("{} {}", line, crate::data::RECIPE_CHANGE_SENTENCE)
+    format!("{} Changing a recipe empties an assembling machine's input slots of anything the new list does not use.", line)
 }
 
 /// The ONE sentence a technology left with no science pack earns, composed here
@@ -399,7 +616,9 @@ pub(crate) fn packless_log(tech: &str, tried: &[&str]) -> String {
 
 /// The trailing line the same technology's own description carries, which is
 /// where a player who never reads a log finds out that the research is free.
-pub(crate) const PACKLESS_TOOLTIP: &str = "This game has none of the science packs this research names, so it takes no science pack at all. The reason is in the log.";
+pub(crate) fn packless_tooltip() -> String {
+    note_as("note-packless", "This game has none of the science packs this research names, so it takes no science pack at all. The reason is in the log.", &[])
+}
 
 /// What a technology carries when not one source in the chosen tier's ladder
 /// handed the library a cost it could copy. It states the environmental fact
@@ -407,18 +626,24 @@ pub(crate) const PACKLESS_TOOLTIP: &str = "This game has none of the science pac
 /// setting string and this line is prose a player reads, and it names no price,
 /// because a `cost_from` beside the tier can put the player's own count or
 /// seconds into the unit beside it. See `unpriced_source_note`.
-pub(crate) const UNPRICED_TOOLTIP: &str = "No technology this research takes its cost from carries a cost this mod can use here, so this research has no prerequisite and no copied cost. The reason is in the log.";
+pub(crate) fn unpriced_tooltip() -> String {
+    note_as("note-source-unpriced", "No technology this research takes its cost from carries a cost this mod can use here, so this research has no prerequisite and no copied cost. The reason is in the log.", &[])
+}
 
 /// The OTHER emptied-unit tooltip, and the difference between the two is a fact
 /// the library has against one it does not. Both technologies are emitted with
-/// an empty unit; `PACKLESS_TOOLTIP`'s walk PUT every pack to the game and the
+/// an empty unit; [`packless_tooltip`]'s walk PUT every pack to the game and the
 /// game had none of them, and this one never decoded the list at all, so it says
 /// what it could not do rather than what the game does not have. See
 /// `unreadable_copy_note`.
 pub(crate) fn unreadable_copy_tooltip(source: &str) -> String {
-    format!(
-        "The {} cost this research copies cannot be read in this game, so it takes no science pack at all. The reason is in the log.",
-        source
+    note_as(
+        "note-copy-unreadable",
+        &format!(
+            "The {} cost this research copies cannot be read in this game, so it takes no science pack at all. The reason is in the log.",
+            source
+        ),
+        &[source],
     )
 }
 

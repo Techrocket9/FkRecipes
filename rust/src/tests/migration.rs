@@ -13,9 +13,9 @@ use crate::plan::{
 };
 use crate::tests::data::{LOGISTICS_2_UNIT, STEEL_PROCESSING_UNIT};
 use crate::tests::{
-    assert_composed, assert_has_line, assert_lines, base_world, chunked_params, description_ref_in,
-    packless_log, settings_world, transcript, unit_of, unreadable_source_log, PACKLESS_TOOLTIP,
-    UNPRICED_TOOLTIP,
+    assert_composed, assert_has_line, assert_lines, base_world, description_ref_in, note_as,
+    note_of, packless_log, packless_tooltip, settings_world, transcript, unit_of, unpriced_tooltip,
+    unreadable_source_log,
 };
 use crate::value::{kv, Value};
 
@@ -269,12 +269,12 @@ fn order_after_places_generated_settings_behind_a_named_order() {
         &transcript(&ops),
         &[
             r#"extend {type="string-setting", name="bbb-recipe-cost", setting_type="startup", default_value="vanilla", order="a", allowed_values=["vanilla", "cheap", "custom"]}"#,
-            r#"extend {type="string-setting", name="steelworks-recipe-ingredients", setting_type="startup", default_value="default", order="aab", auto_trim=true, localised_description=["", ["?", ["mod-setting-description.steelworks-recipe-ingredients"], "steelworks-recipe-ingredients"], "\ndefault: 2 steel-plate"<text tail>]}"#,
+            r#"extend {type="string-setting", name="steelworks-recipe-ingredients", setting_type="startup", default_value="default", order="aab", auto_trim=true, localised_description=["", ["?", ["mod-setting-description.steelworks-recipe-ingredients"], "steelworks-recipe-ingredients"], <default: 2 steel-plate><text tail>]}"#,
             r#"extend {type="bool-setting", name="steelworks-recipe-hint", setting_type="startup", default_value=true, order="aac"}"#,
             r#"extend {type="string-setting", name="bbb-tech-cost", setting_type="startup", default_value="logistics", order="b", allowed_values=["logistics", "custom"]}"#,
-            r#"extend {type="string-setting", name="steelworks-tech-packs", setting_type="startup", default_value="default", order="bae", auto_trim=true, localised_description=["", ["?", ["mod-setting-description.steelworks-tech-packs"], "steelworks-tech-packs"], "\ndefault: 1 automation-science-pack"<packs tail>]}"#,
-            r#"extend {type="int-setting", name="steelworks-tech-count", setting_type="startup", default_value=20, order="baf", minimum_value=1, maximum_value=1000000, localised_description=["", ["?", ["mod-setting-description.steelworks-tech-count"], "steelworks-tech-count"], "\nA whole number from 1 to 1000000."]}"#,
-            r#"extend {type="int-setting", name="steelworks-tech-seconds", setting_type="startup", default_value=15, order="bag", minimum_value=1, maximum_value=3600, localised_description=["", ["?", ["mod-setting-description.steelworks-tech-seconds"], "steelworks-tech-seconds"], "\nA whole number from 1 to 3600."]}"#,
+            r#"extend {type="string-setting", name="steelworks-tech-packs", setting_type="startup", default_value="default", order="bae", auto_trim=true, localised_description=["", ["?", ["mod-setting-description.steelworks-tech-packs"], "steelworks-tech-packs"], <default: 1 automation-science-pack><packs tail>]}"#,
+            r#"extend {type="int-setting", name="steelworks-tech-count", setting_type="startup", default_value=20, order="baf", minimum_value=1, maximum_value=1000000, localised_description=["", ["?", ["mod-setting-description.steelworks-tech-count"], "steelworks-tech-count"], <whole number 1 to 1000000>]}"#,
+            r#"extend {type="int-setting", name="steelworks-tech-seconds", setting_type="startup", default_value=15, order="bag", minimum_value=1, maximum_value=3600, localised_description=["", ["?", ["mod-setting-description.steelworks-tech-seconds"], "steelworks-tech-seconds"], <whole number 1 to 3600>]}"#,
             r#"extend {type="string-setting", name="steelworks-tech-style", setting_type="startup", default_value="plain", order="bah", allowed_values=["plain", "fancy"]}"#,
         ],
     );
@@ -356,7 +356,7 @@ fn a_legacy_setting_declared_under_a_placement_keeps_its_own_order() {
     assert_composed(
         &transcript(&ops),
         &[
-            r#"extend {type="string-setting", name="bbb-recipe-parts", setting_type="startup", default_value="default", order="c", auto_trim=true, localised_description=["", ["?", ["mod-setting-description.bbb-recipe-parts"], "bbb-recipe-parts"], "\ndefault: 2 steel-plate"<text tail>]}"#,
+            r#"extend {type="string-setting", name="bbb-recipe-parts", setting_type="startup", default_value="default", order="c", auto_trim=true, localised_description=["", ["?", ["mod-setting-description.bbb-recipe-parts"], "bbb-recipe-parts"], <default: 2 steel-plate><text tail>]}"#,
         ],
     );
 }
@@ -680,10 +680,7 @@ fn ingredients_by_emits_nothing_when_no_plan_resolves() {
         &alloc::format!(
             r#"extend {{type="recipe", name="steelworks-hardened-steel-plate", localised_description=["", {}, {}], enabled=true, ingredients=[], results=[{{type="item", name="steelworks-hardened-steel-plate", amount=1}}]}}"#,
             description_ref_in("recipe", "steelworks-hardened-steel-plate"),
-            chunked_params(&alloc::format!(
-                "{} Changing a recipe empties an assembling machine's input slots of anything the new list does not use.",
-                crate::data::ingredientless_note()
-            )),
+            note_of("", &crate::data::ingredientless_note()),
         ),
     ]);
 }
@@ -870,9 +867,9 @@ fn cost_by_falls_back_with_no_prerequisite() {
         "log fkrecipes: the setting steelworks-tips-research-tier was not readable, so its default applies",
         "log fkrecipes: hardened-tips: no source for the logistics cost carries a unit, so the fallback cost applies and the technology has no prerequisite",
         &alloc::format!(
-            r#"extend {{type="technology", name="steelworks-hardened-tips", localised_description=["", {}, "{}"], unit={{count=60, time=30, ingredients=[["automation-science-pack", 1]]}}}}"#,
+            r#"extend {{type="technology", name="steelworks-hardened-tips", localised_description=["", {}, {}], unit={{count=60, time=30, ingredients=[["automation-science-pack", 1]]}}}}"#,
             description_ref_in("technology", "steelworks-hardened-tips"),
-            UNPRICED_TOOLTIP
+            unpriced_tooltip()
         ),
     ]);
 }
@@ -941,7 +938,9 @@ fn cost_by_edge_reaches_the_cycle_walk() {
             "log fkrecipes: ERROR: hardened-tips: requiring logistics-2 would loop this game's technology tree (logistics-2 -> steelworks-hardened-tips -> logistics-2), so the prerequisite is dropped",
             &(String::from(r#"extend {type="technology", name="steelworks-hardened-tips", localised_description=["", "#)
                 + &description_ref_in("technology", "steelworks-hardened-tips")
-                + r#", "Requiring logistics-2 would loop this game's technology tree, so this research was left without that prerequisite. The reason is in the log."], unit={count=200, ingredients=[["automation-science-pack", 1], ["logistic-science-pack", 1]], time=30}}"#),
+                + ", "
+                + &note_as("note-prerequisite-dropped", "Requiring logistics-2 would loop this game's technology tree, so this research was left without that prerequisite. The reason is in the log.", &["logistics-2"])
+                + r#"], unit={count=200, ingredients=[["automation-science-pack", 1], ["logistic-science-pack", 1]], time=30}}"#),
         ],
     );
 }
@@ -1312,7 +1311,9 @@ fn a_tier_whose_copied_unit_drops_one_pack_keeps_the_rest() {
             "log fkrecipes: steel-axes: logistic-science-pack is not a science pack this game has, so it is left out of the logistics-2 cost",
             &(String::from(r#"extend {type="technology", name="steelworks-steel-axes", localised_description=["", "#)
                 + &description_ref_in("technology", "steelworks-steel-axes")
-                + r#", "This game has no logistic-science-pack, so this research was priced without it. The reason is in the log."], prerequisites=["logistics-2"], unit={count=200, ingredients=[["automation-science-pack", 1]], time=30}}"#),
+                + ", "
+                + &note_as("note-pack-dropped", "This game has no logistic-science-pack, so this research was priced without it. The reason is in the log.", &["logistic-science-pack"])
+                + r#"], prerequisites=["logistics-2"], unit={count=200, ingredients=[["automation-science-pack", 1]], time=30}}"#),
         ],
     );
 }
@@ -1359,7 +1360,9 @@ fn a_tier_whose_copied_unit_loses_every_pack_takes_the_declared_fallback() {
             "log fkrecipes: ERROR: steel-axes: the steel-processing cost names no science pack this game has, so this mod's own declared cost applies instead",
             &(String::from(r#"extend {type="technology", name="steelworks-steel-axes", localised_description=["", "#)
                 + &description_ref_in("technology", "steelworks-steel-axes")
-                + r#", "This game has none of the science packs the steel-processing cost names, so that cost was not used to price this research. The reason is in the log."], prerequisites=["steel-processing"], unit={count=7, time=8, ingredients=[["chemical-science-pack", 2]]}}"#),
+                + ", "
+                + &note_as("note-source-packless", "This game has none of the science packs the steel-processing cost names, so that cost was not used to price this research. The reason is in the log.", &["steel-processing"])
+                + r#"], prerequisites=["steel-processing"], unit={count=7, time=8, ingredients=[["chemical-science-pack", 2]]}}"#),
         ],
     );
 }
@@ -1419,9 +1422,9 @@ fn a_tier_whose_sources_carry_no_cost_says_so_on_the_technology() {
             "log fkrecipes: the setting steelworks-tier was not readable, so its default applies",
             "log fkrecipes: balancer: no source for the logistics cost carries a unit, so the fallback cost applies and the technology has no prerequisite",
             &format!(
-                r#"extend {{type="technology", name="steelworks-balancer", localised_description=["", {}, "{}"], unit={{count=20, time=15, ingredients=[["automation-science-pack", 1]]}}}}"#,
+                r#"extend {{type="technology", name="steelworks-balancer", localised_description=["", {}, {}], unit={{count=20, time=15, ingredients=[["automation-science-pack", 1]]}}}}"#,
                 description_ref_in("technology", "steelworks-balancer"),
-                UNPRICED_TOOLTIP
+                unpriced_tooltip()
             ),
         ],
     );
@@ -1476,9 +1479,9 @@ fn a_tier_whose_only_source_carries_an_unusable_cost_says_so_too() {
             "log fkrecipes: the setting steelworks-tier was not readable, so its default applies",
             "log fkrecipes: balancer: no source for the logistics cost carries a unit, so the fallback cost applies and the technology has no prerequisite",
             &format!(
-                r#"extend {{type="technology", name="steelworks-balancer", localised_description=["", {}, "{}"], unit={{count=20, time=15, ingredients=[["automation-science-pack", 1]]}}}}"#,
+                r#"extend {{type="technology", name="steelworks-balancer", localised_description=["", {}, {}], unit={{count=20, time=15, ingredients=[["automation-science-pack", 1]]}}}}"#,
                 description_ref_in("technology", "steelworks-balancer"),
-                UNPRICED_TOOLTIP
+                unpriced_tooltip()
             ),
         ],
     );
@@ -1533,16 +1536,16 @@ fn an_unpriced_tier_yields_the_slot_to_the_packless_note() {
             "log fkrecipes: balancer: none of military-science-pack is present, so the science pack is dropped",
             &packless_log("balancer", &["military-science-pack"]),
             &format!(
-                r#"extend {{type="technology", name="steelworks-balancer", localised_description=["", {}, "{}"], unit={{count=20, time=15, ingredients=[]}}}}"#,
+                r#"extend {{type="technology", name="steelworks-balancer", localised_description=["", {}, {}], unit={{count=20, time=15, ingredients=[]}}}}"#,
                 description_ref_in("technology", "steelworks-balancer"),
-                PACKLESS_TOOLTIP
+                packless_tooltip()
             ),
         ],
     );
 
     for line in &lines {
         assert!(
-            !line.contains(UNPRICED_TOOLTIP),
+            !line.contains(&unpriced_tooltip()),
             "the unpriced-tier note took a slot the packless note had to have: {}",
             line
         );
@@ -1630,7 +1633,9 @@ fn a_typed_pack_list_takes_back_the_tiers_packless_sentence() {
             "log fkrecipes: the setting steelworks-axe-packs was not readable, so its default applies",
             &(String::from(r#"extend {type="technology", name="steelworks-steel-axes", localised_description=["", "#)
                 + &description_ref_in("technology", "steelworks-steel-axes")
-                + r#", "This game has none of the science packs the steel-processing cost names, so that cost was not used to price this research. The reason is in the log."], prerequisites=["steel-processing"], unit={count=7, time=8, ingredients=[["chemical-science-pack", 2]]}}"#),
+                + ", "
+                + &note_as("note-source-packless", "This game has none of the science packs the steel-processing cost names, so that cost was not used to price this research. The reason is in the log.", &["steel-processing"])
+                + r#"], prerequisites=["steel-processing"], unit={count=7, time=8, ingredients=[["chemical-science-pack", 2]]}}"#),
         ],
     );
 }
@@ -1717,9 +1722,9 @@ fn a_typed_pack_list_takes_back_the_unpriced_tier_sentence() {
             "log fkrecipes: the setting steelworks-axe-seconds was not readable, so its default applies",
             "log fkrecipes: the setting steelworks-axe-packs was not readable, so its default applies",
             &format!(
-                r#"extend {{type="technology", name="steelworks-steel-axes", localised_description=["", {}, "{}"], unit={{count=7, time=8, ingredients=[["chemical-science-pack", 2]]}}}}"#,
+                r#"extend {{type="technology", name="steelworks-steel-axes", localised_description=["", {}, {}], unit={{count=7, time=8, ingredients=[["chemical-science-pack", 2]]}}}}"#,
                 description_ref_in("technology", "steelworks-steel-axes"),
-                UNPRICED_TOOLTIP
+                unpriced_tooltip()
             ),
         ],
     );
@@ -1761,9 +1766,9 @@ fn a_fallback_that_keeps_no_pack_is_emitted_empty() {
             "log fkrecipes: hardened-tips: none of military-science-pack is present, so the science pack is dropped",
             &packless_log("hardened-tips", &["military-science-pack"]),
             &alloc::format!(
-                r#"extend {{type="technology", name="steelworks-hardened-tips", localised_description=["", {}, "{}"], unit={{count=60, time=30, ingredients=[]}}}}"#,
+                r#"extend {{type="technology", name="steelworks-hardened-tips", localised_description=["", {}, {}], unit={{count=60, time=30, ingredients=[]}}}}"#,
                 description_ref_in("technology", "steelworks-hardened-tips"),
-                PACKLESS_TOOLTIP
+                packless_tooltip()
             ),
         ],
     );
@@ -1820,7 +1825,9 @@ fn a_tier_whose_source_pack_list_is_unreadable_falls_back_to_the_declared_cost()
             &(String::from(
                 r#"extend {type="technology", name="steelworks-steel-axes", localised_description=["", "#,
             ) + &description_ref_in("technology", "steelworks-steel-axes")
-                + r#", "The steel-processing cost this research copies cannot be read in this game, so that cost was not used to price this research. The reason is in the log."], prerequisites=["steel-processing"], unit={count=7, time=8, ingredients=[["chemical-science-pack", 2]]}}"#),
+                + ", "
+                + &note_as("note-source-unreadable", "The steel-processing cost this research copies cannot be read in this game, so that cost was not used to price this research. The reason is in the log.", &["steel-processing"])
+                + r#"], prerequisites=["steel-processing"], unit={count=7, time=8, ingredients=[["chemical-science-pack", 2]]}}"#),
         ],
     );
 }
@@ -1898,9 +1905,9 @@ fn a_typed_pack_list_takes_back_the_packless_pair_as_well() {
     assert_has_line(
         &transcript(&ops),
         &alloc::format!(
-            r#"extend {{type="technology", name="steelworks-steel-axes", localised_description=["", {}, "{}"], prerequisites=["steel-processing"], unit={{count=7, time=8, ingredients=[]}}}}"#,
+            r#"extend {{type="technology", name="steelworks-steel-axes", localised_description=["", {}, {}], prerequisites=["steel-processing"], unit={{count=7, time=8, ingredients=[]}}}}"#,
             description_ref_in("technology", "steelworks-steel-axes"),
-            PACKLESS_TOOLTIP
+            packless_tooltip()
         ),
     );
 }
@@ -1989,7 +1996,9 @@ fn a_typed_pack_list_takes_back_a_clamp_the_tier_arm_left_behind() {
         &(String::from(
             r#"extend {type="technology", name="steelworks-steel-axes", localised_description=["", "#,
         ) + &description_ref_in("technology", "steelworks-steel-axes")
-            + r#", "Two ingredients resolved onto chemical-science-pack and the total was above what one slot holds, so it was capped at 65535. The reason is in the log."], prerequisites=["steel-processing"], unit={count=7, time=8, ingredients=[["chemical-science-pack", 65535]]}}"#),
+            + ", "
+            + &note_as("note-amount-capped-research", "Two ingredients resolved onto chemical-science-pack and the total was above what one slot holds, so it was capped at 65535. The reason is in the log.", &["chemical-science-pack", "65535"])
+            + r#"], prerequisites=["steel-processing"], unit={count=7, time=8, ingredients=[["chemical-science-pack", 65535]]}}"#),
     );
 }
 
@@ -2062,9 +2071,9 @@ fn the_packless_retraction_is_keyed_on_the_declaration_and_not_the_name() {
             "log fkrecipes: the setting steelworks-axe-seconds was not readable, so its default applies",
             "log fkrecipes: steelworks-steel-axes takes its research cost from steelworks-axe-packs: count 50, time 15, packs 3 logistic-science-pack; the steelworks-tier choice early supplies what the settings leave at default",
             &alloc::format!(
-                r#"extend {{type="technology", name="steel-axes", localised_description=["", {}, "{}"], unit={{count=5, time=5, ingredients=[]}}}}"#,
+                r#"extend {{type="technology", name="steel-axes", localised_description=["", {}, {}], unit={{count=5, time=5, ingredients=[]}}}}"#,
                 description_ref_in("technology", "steel-axes"),
-                PACKLESS_TOOLTIP
+                packless_tooltip()
             ),
             r#"extend {type="technology", name="steelworks-steel-axes", prerequisites=["steel-processing"], unit={count=50, ingredients=[["logistic-science-pack", 3]], time=15}}"#,
         ],

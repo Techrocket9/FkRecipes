@@ -344,7 +344,7 @@ The stored value of steelworks-rivet-ingredients could not be used, so the game 
 
 A fallback on a recipe's **ingredient text** carries one sentence more, because fixing that setting costs the player something the engine will not give back: `Changing a recipe empties an assembling machine's input slots of anything the new list does not use.` The same sentence ends the `ERROR:` line of a recipe's ingredient text, and no other note and no other fallback line carries it. A crafting time, a pack text and the two research numbers do not: a repriced research destroys nothing, and a recipe whose crafting time fell back emits the same ingredient list it always did and moves only its `energy_required`. One line per prototype, naming the first setting the walk set aside, and a crafting-time setting two recipes read puts it on both of them. A prototype nothing fell back on carries exactly what it carried before, byte for byte.
 
-The line above is ONE SENTENCE TO A PLAYER AND MAY BE SEVERAL ELEMENTS in the prototype. A localised string element may hold 200 bytes and the engine refuses the whole load over it, naming the element, and the sentences here run past that as soon as a setting name is in them. So every literal this library writes into an ITEM's, a RECIPE's or a TECHNOLOGY's `localised_name` or `localised_description` is filled to at most 180 bytes and broken at a space, and the engine joins the pieces back together with nothing between them. Your own `Description` and `DisplayName` go the same way, so neither has a length you have to keep under. A SETTING prototype is exempt from that ceiling and nothing composed onto one is split: measured on Factorio 2.0.77, a `string-setting` whose `localised_description` held a single 5000-byte element loaded with exit 0 and no message of any kind. Nothing about the text a player reads changes; what changes is a test that compares a whole `localised_description` value rather than the sentence it renders.
+The line above is ONE SENTENCE TO A PLAYER AND SEVERAL ELEMENTS in the prototype. It is emitted as a choice between your translation and the English, which [Translating what the library says](#translating-what-the-library-says) shows, and the English half may itself be cut up. A localised string element may hold 200 bytes and the engine refuses the whole load over it, naming the element, and the sentences here run past that as soon as a setting name is in them. So every literal this library writes into an ITEM's, a RECIPE's or a TECHNOLOGY's `localised_name` or `localised_description` is filled to at most 180 bytes and broken at a space, and the engine joins the pieces back together with nothing between them. Your own `Description` and `DisplayName` go the same way, so neither has a length you have to keep under. A SETTING prototype is exempt from that ceiling and nothing composed onto one is split: measured on Factorio 2.0.77, a `string-setting` whose `localised_description` held a single 5000-byte element loaded with exit 0 and no message of any kind. Nothing about the text a player reads changes; what a test of yours that compares a whole `localised_description` value sees is that structure rather than the sentence it renders.
 
 A degradation the player's mod set caused writes its own trailing line in the same place and in the same voice, and it names no setting, because nothing was stored and there is nothing for anybody to go and fix. There are eleven of them, and with the one pointer below this is all of them:
 
@@ -376,9 +376,9 @@ Each of these sentences states the environmental fact and stops there. None of t
 
 A prototype carries at most one of these lines: the first the walk reaches. Two of them can be true of one technology, and where they are, the more urgent one is what is written. A research left with no science pack at all completes for free the moment it is queued, so that sentence takes the slot from the one about a missing prerequisite. Where a capped amount and a missing prerequisite land on one technology, the capped amount takes it, and the player is left with no sentence mentioning where in the tree the research now sits. That is the accepted cost of one line per prototype: a wrong price is what a player builds around, and a research that no longer needs its prerequisite shows in the technology screen the first time they open it.
 
-The line is English for every player, and that is deliberate rather than an omission: a locale key the game does not define deletes a prototype's whole description on the client, silently and with the load still exiting 0, so composing one would risk the sentence it was meant to carry. Every sentence this library composes onto a recipe or a technology is an English literal for the same reason.
+The line is English until you translate it, and so is every other sentence this library composes onto a recipe, a technology or a setting. Each has a locale key of its own under a section named after your mod, and a player whose language has no entry for it reads the English above, word for word. [Translating what the library says](#translating-what-the-library-says) covers all of them at once.
 
-**`RecipeSpec.Description` and `TechSpec.Description` are literal text, not a locale key.** Whatever you put there is emitted as the string itself, joined with the library's own trailing lines. If you write a locale key into one, the library cannot wrap it: the alternatives form it uses for the keys it composes itself is only available for keys it composed, and an undefined key anywhere in a recipe's composition drops the whole description silently, the literal sentences beside it included (measured on Factorio 2.0.77, build 84539). Ship the text, or ship the locale entry and be sure of it.
+**`RecipeSpec.Description` and `TechSpec.Description` are literal text, not a locale key.** Whatever you put there is emitted as the string itself, joined with the library's own trailing lines. If you write a locale key into one, the library cannot wrap it: the alternatives form it uses for the keys it composes itself is only available for keys it composed, and an undefined key anywhere in a recipe's composition drops the whole description silently, the literal sentences beside it included (measured on Factorio 2.0.77, build 84539). Ship the text, or ship the locale entry and be sure of it. A literal is also the same text in every language: a mod that is translated leaves the field empty and writes the entry instead, which the next paragraph covers.
 
 **Declaring your technology description in a `[technology-description]` entry keeps it, note or no note.** A prototype's own `localised_description` field wins over the locale entry of the same name, so a note written into that field on its own would stand in your sentence's place for the whole of that load. It does not. Where a technology carries a note and the plan declares no `Description`, the composition opens with a reference to that technology's own entry followed by a newline, behind an empty alternative: the engine renders your sentence and then the note where you defined the entry, and the note alone with no blank line in front of it where you did not (measured on Factorio 2.0.77, build 84539: a concatenation group holding an undefined key is itself a failed alternative, so the newline fails with it). Where the plan DOES declare `Description`, that literal is your description and takes the entry's place exactly as before, with the note under it. A prototype with no note is emitted exactly as it always was, and one with neither a note nor a declared `Description` carries no `localised_description` field at all, so the engine resolves your entry on its own.
 
@@ -697,7 +697,7 @@ CostChoice {
 },
 ```
 
-It is literal text and not a locale key, on `RecipeSpec.Description`'s rule: the library cannot wrap a key it did not compose, and a bare key in a setting's composition costs that row its whole tooltip. Empty means absent. It is emitted whole, newlines and all, and is not split at a word boundary: a setting prototype is exempt from the engine's 200-byte element ceiling (measured), so a `\n` in it renders as a line break and no length is enforced. It replaces the `: the fallback cost` tail as readily as it replaces a technology's name, because a choice with no source at all is exactly one worth describing. Where a choice carries one, no `technology-name` key is composed for it, so `CheckLocaleAdvisories` has nothing to say about that choice; the override is also the one way to take that advisory away.
+It is literal text and not a locale key, on `RecipeSpec.Description`'s rule: the library cannot wrap a key it did not compose, and a bare key in a setting's composition costs that row its whole tooltip. Empty means absent. It is emitted whole, newlines and all, and is not split at a word boundary: a setting prototype is exempt from the engine's 200-byte element ceiling (measured), so a `\n` in it renders as a line break and no length is enforced. It is also the same text in every language, and it stands in a line a player may otherwise read translated, so a mod that is translated is better off without one where the technology's own name will do. It replaces the `: the fallback cost` tail as readily as it replaces a technology's name, because a choice with no source at all is exactly one worth describing. Where a choice carries one, no `technology-name` key is composed for it, so `CheckLocaleAdvisories` has nothing to say about that choice; the override is also the one way to take that advisory away.
 
 `IngredientChoice` has no twin, deliberately. An ingredient preset's second line is the list in internal names, and it is the one line in the tooltip a player is invited to paste; prose there would be a line that cannot be pasted, standing where the pasteable one was. The same first-rung fact is disclosed for an ingredient preset by the ladder line on the same dropdown.
 
@@ -803,7 +803,7 @@ Wherever the library composes onto a setting's description, the composition open
 
 **What it is for.** A locale entry is one string for every mod set. A plan that already branches on what is installed, which is how a mod declares one list for a base game and another for an expansion, can write the description for the mod set actually running, and no `.cfg` can do that.
 
-It is literal text and not a locale key, on the same rule `Display` and `RecipeSpec.Description` follow. The name entry stays a locale key: a name is one line and nothing is composed onto it, so `[mod-setting-name]` is required exactly as before.
+It is literal text and not a locale key, on the same rule `Display` and `RecipeSpec.Description` follow, so it is the same text in every language, and a translator's `[mod-setting-description]` entry for that setting is the dead text the last paragraph of this section describes. The name entry stays a locale key: a name is one line and nothing is composed onto it, so `[mod-setting-name]` is required exactly as before.
 
 **The literal is emitted whole, newlines and all.** A setting prototype is exempt from the engine's 200-byte localised-string element ceiling (measured on Factorio 2.0.77: a 5000-byte element loaded with exit 0), so nothing this library composes onto a setting is split at a word boundary the way a recipe's or a technology's description is, and a `\n` in the text renders as a line break. There is no length the library enforces here; what bounds it is the tooltip's own width and how much a player will read.
 
@@ -843,6 +843,7 @@ It checks both directions across `[mod-setting-name]`, `[mod-setting-description
 - two dropdown values that would produce one locale key are reported, since `<setting>-<value>` is a flat namespace and the engine keeps whichever came last;
 - a description is optional for a bool, int, double or plain dropdown setting nothing is composed onto, and is never reported missing there, but a description matching nothing is still an orphan;
 - a setting the plan describes inline with `DescribeSetting` needs no `[mod-setting-description]` entry of any kind, and one that is there is reported as dead text;
+- an entry under `[<your mod>-fkrecipes]`, where the library's own sentences are translated, is checked against the sentence it translates; one that is missing is never reported, and [Translating what the library says](#translating-what-the-library-says) has the rules;
 - a text setting (an ingredient list or a pack list) needs both a `[mod-setting-name]` entry and a `[mod-setting-description]` entry, because the library composes the declared list, the format, the length limit, the switch line, the fallback and, unless an ingredient dropdown beside it already carries one, the ladder line under that entry, and an absent one loses all of them; a research count or seconds setting needs a description for the same reason, since the range and what 0 means are composed onto it; a dropdown with a text setting beside it needs one too, since the library composes the preset texts onto it; and an INGREDIENT dropdown with no text setting beside it needs one as well, since the library composes the ladder line onto it, and the finding names that line rather than a preset list.
 
 Sample output over a file missing one name and one dropdown value, and carrying two leftovers:
@@ -915,6 +916,132 @@ the hand-rolled name bbb-recipe-cost is also a setting this plan declares; the l
 
 Plain `CheckLocale` keeps the prefix rule, which is the right call when you have not enumerated the rest: it never invents an orphan, it just cannot see every one.
 
+## Translating what the library says
+
+Every sentence this library writes for a player can be translated from your mod's own locale files: the lines it composes onto a setting, and the lines a recipe or a technology carries when something about it changed. What it writes to the log, `fkrecipes: ERROR:` lines included, and what it says when it refuses a load stay English.
+
+**You owe nothing.** A mod that adds no entry shows its players the English, word for word what this guide quotes. An entry you leave out does the same for that one sentence.
+
+### Where the entries go
+
+In a section named after your mod, `[<your mod>-fkrecipes]`, in the locale file of the language you are writing, beside your own entries:
+
+```ini
+# locale/de/steelworks.cfg
+[steelworks-fkrecipes]
+text-switch-above=Steht hier default, gilt die oben gewählte Option; alles andere gilt stattdessen.
+preset-cost=__1__: kostet so viel wie __2__
+```
+
+The section carries your mod's name because Factorio's locale namespace is flat: one section shared by every mod built on this library would let one mod's translation change another mod's tooltips. A section of your own is yours to word.
+
+`LocaleTemplate` (`locale_template`) writes that section in English for you to translate, with the sentences your plan composes onto its settings and the ones its recipes and technologies can carry. Every entry says where the sentence appears, what each value is, and which words stay as they are:
+
+```go
+fmt.Print(plan().LocaleTemplate("steelworks"))
+```
+
+```rust
+print!("{}", plan().locale_template("steelworks"));
+```
+
+```ini
+# on an ingredient text setting; the default line is the one that opens with default:
+#   __1__ is the most characters the field takes
+#   the same in every language: none
+text-format-ingredients=Internal names, as on the default line, up to __1__ characters. The word none empties the list, so the recipe costs nothing to craft.
+```
+
+The whole list, for a plan that can show every sentence there is, is [`testdata/locale/template.cfg`](../testdata/locale/template.cfg).
+
+### What a translation keeps
+
+- **The values, `__1__` and `__2__`.** They are filled in for the player: an item's internal name, a number, an option's label. Put them wherever the language wants them, and write one twice if it reads better. The engine's plural form, `__plural_for_parameter__1__{1=...|rest=...}__`, works on them, and it chooses a word without showing the number, so show the number as well.
+- **The words a player types.** `default`, `none` and `0` are what the fields accept in every language, and an internal name such as `iron-plate` is the same everywhere. A sentence that tells a player to leave a field as `default` has to say `default`.
+- **The meaning of one sentence per entry.** Above and below are separate sentences rather than one with a word put in, so each can be written the way the language says it.
+
+An entry holds the sentence alone. The line breaks and the indent in front of it are the library's, so do not write them.
+
+### What is not translated here
+
+Your own text is yours to translate in the usual sections: `[mod-setting-name]`, `[mod-setting-description]`, `[string-mod-setting]`, `[item-name]`, `[recipe-description]`, `[technology-description]`. A literal you write into the plan (`Description`, `DisplayName`, `CostChoice.Display`, `DescribeSetting`) is the same in every language, so leave it out and write the locale entry where you want both.
+
+A number is written the same way in every language, and so is an ingredient list, because the list is what the player would type.
+
+### Checking a translation
+
+`CheckTranslation` (`check_translation`) reads one language's file and returns one sentence per problem, empty for a clean one. Run it over every language you ship:
+
+```go
+func TestTranslations(t *testing.T) {
+	files, err := filepath.Glob("../locale/*/*.cfg")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no locale files: %v", err)
+	}
+	for _, file := range files {
+		cfg, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, finding := range fkrecipes.CheckTranslation("steelworks", string(cfg)) {
+			t.Errorf("%s: %s", file, finding)
+		}
+	}
+}
+```
+
+```rust
+let findings = fkrecipes::check_translation("steelworks", &cfg);
+assert!(findings.is_empty(), "{}: {:#?}", file, findings);
+```
+
+```
+the [steelworks-fkrecipes] entry text-switch-above does not say default; that is what a player types into the setting, so it is the same in every language
+the [steelworks-fkrecipes] entry preset-cost leaves out __2__, so a player is not told the technology whose cost it takes
+the [steelworks-fkrecipes] entry number-range writes __3__, which this sentence has no value for, so the game shows it as it is written
+the [steelworks-fkrecipes] entry note-pack-missing matches no sentence of this version of fkrecipes
+the [steelworks-fkrecipes] entry note-packless is blank, so a player reads nothing there; leave the entry out to show the English
+the [steelworks-fkrecipes] entry note-packless writes a plural the game cannot read, so it shows it as it is written; the form is __plural_for_parameter__1__{1=...|rest=...}__
+the locale section [fkrecipes] is not where fkrecipes reads this mod's translations; that is [steelworks-fkrecipes]
+the locale section [string-mod-setting] holds default-line and note-packless, which are sentences of fkrecipes'; it reads this mod's translations from [steelworks-fkrecipes]
+```
+
+The last two are a whole translation nobody sees: a section named almost right, and entries pasted without their header. A section under another mod's name is left alone, because your mod may be translating that one.
+
+It asks for nothing the file leaves out, your settings' names included, because a language that lacks an entry falls back on English. `CheckLocale` and `CheckLocaleWith` apply the same rules to that section and are still the check for your English file, where a setting's name is required.
+
+`MissingTranslations` (`missing_translations`) is the other half: one line for each sentence of `LocaleTemplate` that the file has no entry for. Assert it is empty only for a language you mean to keep complete. It is also how you notice a sentence that a newer version of this library adds, and a section still named after what your mod used to be called:
+
+```go
+for _, missing := range plan().MissingTranslations("steelworks", string(cfg)) {
+	t.Log(missing)
+}
+```
+
+```
+the sentence note-packless has no [steelworks-fkrecipes] entry, so it shows in English: This game has none of the science packs this research names, so it takes no science pack at all. The reason is in the log.
+```
+
+If one language is split over several files, join them before asking what is missing.
+
+**An entry's key stays with its meaning.** A sentence that comes to say something else, or to take other values, gets a new key in the version that changes it, so an old translation is reported as matching no sentence and the player reads the new English rather than a translation of what it used to say. A sentence that is only reworded keeps its key.
+
+### Three things worth knowing
+
+**The English file comes before the English in the library.** Factorio falls back from a language with no entry to your mod's `locale/en`, and only then to the text the library carries (measured on Factorio 2.1.28, build 88205). So an entry in `locale/en` rewords the sentence for English players and for every language that does not translate it. Leave the section out of your English file unless that is what you want.
+
+**A mod name over 162 bytes loses some of this.** A key on a recipe or a technology is one string element and the engine caps an element at 200 bytes, so where your mod's name and the sentence's key are longer than that together, the sentence is English in every language. Settings have no such cap, and neither does the text of an entry: a translation may be as long as it needs to be.
+
+**What it looks like in a prototype** is a choice between the two, with the line break inside each half so that neither can appear without its own:
+
+```lua
+{"?",
+  {"", "\n", {"steelworks-fkrecipes.note-pack-dropped", "military-science-pack"}},
+  "\nThis game has no military-science-pack, so this research was priced without it. The reason is in the log."}
+```
+
+The engine shows the first alternative it can resolve. An entry that is missing makes the first one fail, and the English is what is left.
+
 ## Two things about `go mod tidy`
 
 Both surprised the pilot, and neither is a defect in anything.
@@ -929,7 +1056,7 @@ Two scripts check the library end to end, and both need a local FkLua checkout.
 
 [`scripts/run-mirror.sh`](../scripts/run-mirror.sh) builds both example guests, packages each with `fklua mod`, runs their settings and data stages under FkLua's Lua interpreter against a strict engine stand-in, and compares the two transcripts against each other and against a committed golden. The stand-in validates prototypes the way the engine does, so a prototype that would fail in game fails here.
 
-[`scripts/run-ingame.sh`](../scripts/run-ingame.sh) runs both packaged mods in a real Factorio with `--dump-data` and hashes the normalised data and settings dumps against a golden keyed by engine version. It also asserts, with queries over the dump, the things a hash cannot name: that the prerequisite splice landed, that the bound crafting time reached the recipe, and that the copied research cost matches its source prototype in the same dump.
+[`scripts/run-ingame.sh`](../scripts/run-ingame.sh) runs both packaged mods in a real Factorio with `--dump-data` and hashes the normalised data and settings dumps against a golden keyed by engine version. It also asserts, with queries over the dump, the things a hash cannot name: that the prerequisite splice landed, that the bound crafting time reached the recipe, and that the copied research cost matches its source prototype in the same dump. It then asks the engine what a player reads, with `--dump-prototype-locale`, once in a language with no entries for the library's sentences and once in one with an entry for each of them, and checks that no English is left in the second.
 
 [Migrating a mod that already ships settings](migration.md) covers the surfaces an existing mod needs: settings whose names it keeps verbatim, and ingredients and research costs a dropdown chooses.
 

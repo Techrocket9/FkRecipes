@@ -390,6 +390,21 @@ The reverse direction is safe by comparison: an `int-setting` redeclared as a `d
 
 ## Upgrading a mod that has already adopted the library
 
+### Taking translations, after v0.1.3
+
+Every sentence the library writes for a player can now be translated from your mod's locale files; [Translating what the library says](usage.md#translating-what-the-library-says) is how. A mod that adds no entry looks the same to its players as it did, word for word, and nothing the library decides changes: no name, no recipe, no cost, no order string and no log line. What moves is the shape of the descriptions it composes, so a suite of yours that compares one whole will see it.
+
+- **Each composed sentence is a choice where it was a string.** What used to be `"\nThe English."` is `{"?", {"", "\n", {"<your mod>-fkrecipes.<key>", ...}}, "\nThe English."}`, and the string is there unchanged as the last alternative. A test that looks for the English somewhere inside a description keeps passing. One that compares the whole value, or counts its parameters or its depth, moves: re-record it, or have it read the last element of a table that opens with `?`.
+- **A cost option's line is one element.** It was `{"", "\n", <label>, ": cost of ", <technology>}`; that table is the last alternative of a choice now, and the label and the technology's name are also handed to the translated sentence as its two values.
+- **On a sentence cut into several elements**, which is what a long note on a recipe or a technology is, the pieces are together in one group inside the choice rather than beside your own `Description` in the outer one. They are cut at the same places.
+- **A settings hash moves on every engine you keep a row for.** Every plan with a text setting, a research number or an ingredient or cost dropdown composes at least one of these.
+- **A `data.raw` hash moves only where a prototype carries one of the library's notes**: a stored setting was set aside, or the mod set lacks something the plan names. A dump of your mod on its default settings, with everything it names installed, carries none and does not move. If one moves there, it is not this change.
+- **`CheckLocale` and `CheckLocaleWith` read one section they used to ignore.** An entry under `[<your mod>-fkrecipes]` is held to the sentence it translates, and a section that was meant to be that one (`[fkrecipes]`, say) is reported. A file with no such section gets the report it got before, and a missing translation is never a finding.
+- **Three functions are new**, `LocaleTemplate`, `MissingTranslations` and `CheckTranslation` (`locale_template`, `missing_translations`, `check_translation`), and nothing you call has a new signature.
+- **Two limits on very large plans moved.** A cost or an ingredient dropdown loads with up to 284 options, and a `Description` on a recipe or a technology with up to 51,300 bytes beside one of the library's notes and 65,160 without (measured on Factorio 2.1.28, build 88205); past that the engine refuses the load over the depth of the text.
+
+Your `World` and your fixtures are untouched, and no locale entry becomes required.
+
 ### Taking v0.1.3
 
 v0.1.3 adds one cost source, `CostOfTech` (`cost_of_tech` in Rust), and moves nothing a plan that does not use it emits: no prototype, no setting, no log line and no composed sentence changes for a declaration you already have.

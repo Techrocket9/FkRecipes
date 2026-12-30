@@ -73,7 +73,7 @@ use crate::world::World;
 /// craft, so it says so on purpose; research may not, because whether a unit
 /// with no packs can be completed in a game was not measured and a headless
 /// probe cannot measure it.
-const NONE: &str = "none";
+pub(crate) const NONE: &str = "none";
 
 /// The word that means the mod's own declared list. It is the setting's
 /// default value and the rendering of [`ListText::Default`].

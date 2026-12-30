@@ -491,7 +491,9 @@ pub struct CostChoice {
     /// 2.0.77). Where a choice carries one, the `technology-name` key is not
     /// composed for it, so `check_locale_advisories` has nothing to say about
     /// that choice; the override is also the one way an author can take that
-    /// advisory away.
+    /// advisory away. It is the same in every language for the same reason,
+    /// where the line it replaces can be translated: see
+    /// [`Lib::locale_template`].
     ///
     /// [`IngredientChoice`] GETS NO TWIN, deliberately. An ingredient preset's
     /// second line is the list in internal names, and it is the one line in the
@@ -860,7 +862,9 @@ impl Lib {
     /// in a setting's composition costs the row its whole tooltip (measured on
     /// 2.0.77). The NAME entry stays a locale key, because a name is one line
     /// and nothing is composed onto it, so `[mod-setting-name]` is required
-    /// exactly as before.
+    /// exactly as before. A text written here is therefore the same in every
+    /// language: a mod that is translated keeps its `[mod-setting-description]`
+    /// entry wherever one sentence serves every mod set.
     ///
     /// IT REFUSES AT VALIDATION RATHER THAN HERE, on `order_after`'s shape: a
     /// declaration method has no error to return. An empty description, a

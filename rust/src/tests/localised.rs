@@ -44,7 +44,7 @@ use crate::value::{
 /// is too large. Max allowed size is: 200.` and 200 loads. It is a DIFFERENT
 /// RULE from the element ceiling, with a different message, which is why
 /// `assert_name_fits` is a different assertion.
-const PROTOTYPE_NAME_CEILING: usize = 200;
+pub(crate) const PROTOTYPE_NAME_CEILING: usize = 200;
 
 /// How long THIS FIXTURE makes its names, and it is a second constant at the
 /// same number rather than a reuse of the first, for the reason
@@ -71,7 +71,7 @@ fn existing_name(stem: &str) -> String {
     pad_name(stem, FIXTURE_NAME_BYTES)
 }
 
-fn pad_name(stem: &str, n: usize) -> String {
+pub(crate) fn pad_name(stem: &str, n: usize) -> String {
     assert!(
         stem.len() < n,
         "the stem {} does not fit in {} bytes",
@@ -207,7 +207,7 @@ fn walk_for_ceilings(where_: &str, proto: &Value) {
     walk_value_for_ceilings(where_, "", proto, false);
 }
 
-fn walk_value_for_ceilings(where_: &str, path: &str, v: &Value, localised: bool) {
+pub(crate) fn walk_value_for_ceilings(where_: &str, path: &str, v: &Value, localised: bool) {
     match v {
         Value::Str(s) => assert!(
             !localised || s.len() <= LOCALISED_ELEMENT_CEILING,
@@ -291,7 +291,7 @@ fn walk_value_for_ceilings(where_: &str, path: &str, v: &Value, localised: bool)
 /// Every RECIPE note carries the destruction sentence, which is the longest of
 /// the shapes each can take: the ingredient list is what moved in all three
 /// recipe cases.
-fn worst_case_plan() -> (Lib, FixtureWorld) {
+pub(crate) fn worst_case_plan() -> (Lib, FixtureWorld) {
     let item = existing_name("iron-plate");
     let fluid = existing_name("water");
     let pack = existing_name("automation-science-pack");
@@ -859,7 +859,7 @@ fn described_prose(describe: bool, prose: &str) -> String {
 #[test]
 fn the_chunker_splits_on_spaces_within_the_budget() {
     let e = "\u{e9}"; // two bytes, so a blind cut at the budget lands inside it
-    let note = crate::data::fallback_note("steelworks-rivet-ingredients", true);
+    let note = crate::data::fallback_note("steelworks-rivet-ingredients", true).text("");
 
     let cases: Vec<(&str, String, Vec<String>)> = alloc::vec![
         (
@@ -1114,13 +1114,13 @@ fn a_note_with_no_description_composes_the_prototypes_own_key() {
         (
             "steelworks-bare-riveting",
             "technology",
-            String::from(PACKLESS_TOOLTIP),
+            crate::data::packless_note(),
         ),
     ] {
         let want = format!(
             r#"["", {}, {}]"#,
             description_ref_in(kind, proto),
-            chunked_params(&note)
+            note_of("", &note)
         );
         assert_eq!(
             description_of(&protos, proto).unwrap_or_default(),
@@ -1148,14 +1148,10 @@ fn a_declared_description_beside_a_note_composes_no_key() {
         (
             "steelworks-described-riveting",
             "Teaches riveting.",
-            String::from(PACKLESS_TOOLTIP),
+            crate::data::packless_note(),
         ),
     ] {
-        let want = format!(
-            r#"["", "{}", {}]"#,
-            description,
-            chunked_params(&format!("\n{}", note))
-        );
+        let want = format!(r#"["", "{}", {}]"#, description, note_of("\n", &note));
         let got = description_of(&protos, proto).unwrap_or_default();
         assert_eq!(got, want, "{}", proto);
         assert!(

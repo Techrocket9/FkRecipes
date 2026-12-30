@@ -695,7 +695,7 @@ func (l *Lib) settingDescriptions(prefix string) []Value {
 	numbers := l.researchNumberSettings()
 	for i, s := range l.settings {
 		if numbers[i].bound {
-			out[i] = numberDescription(l.settingDescriptionHead(i, s.emittedName(prefix)),
+			out[i] = numberDescription(prefix, l.settingDescriptionHead(i, s.emittedName(prefix)),
 				l.researchRangeLine(i, s, numbers[i].dropdown))
 			continue
 		}
@@ -720,7 +720,7 @@ func (l *Lib) settingDescriptions(prefix string) []Value {
 		// and carries no such line, so a packs text beside one keeps it. With
 		// no dropdown at all this field's own default line is the list that
 		// applies. See textCarriesLadderLine and textLadderLine.
-		out[i] = textDescription(l.settingDescriptionHead(i, s.emittedName(prefix)), l.lang.render(entries),
+		out[i] = textDescription(prefix, l.settingDescriptionHead(i, s.emittedName(prefix)), l.lang.render(entries),
 			l.textSwitchLine(i), s.kind == settingIngredients, l.textCarriesLadderLine(i))
 	}
 	// WHICH DECLARATION DESCRIBES A DROPDOWN IS composedDropdownPresets' OWN
@@ -910,32 +910,32 @@ func (l *Lib) dropdownDescription(prefix string, i int, p *composedPresets) Valu
 		// dropdownLadderLine.
 		//
 		// IT IS A CONSTANT AND IT LINKS NOTHING. The whole of what this arm
-		// composes is the consumer's own key and one string literal, so a plan
+		// composes is the consumer's own key and one fixed sentence, so a plan
 		// with no text setting still links no parser, no renderer, no amount
 		// formatter and no custom-cost resolver: see go/examples/notext, which
 		// is that plan and is measured.
 		if p.text == 0 {
-			return localisedGroup(append(params, Str(dropdownLadderLine)))
+			return localisedGroup(append(params, say(dropdownLadderLine).onSetting(prefix, "\n")))
 		}
 		// THE TEXT SETTING IS WHAT GUARANTEES THE LANGUAGE. It is an
 		// IngredientsSettingRef, which only IngredientsSetting issues, and that
 		// constructor installs the renderer.
 		for _, c := range p.ingredients {
-			params = append(params, presetLine(full, c.Value,
-				Str(ingredientPresetHead+l.lang.render(l.declaredIngredientEntries(prefix, c.Ingredients)))))
+			params = append(params, ingredientPresetLine(prefix, full, c.Value,
+				l.lang.render(l.declaredIngredientEntries(prefix, c.Ingredients))))
 		}
 		// THEN THE LADDER, WHICH IS THE ONE THING THE PRESET LINES ABOVE DO
 		// NOT SAY: a preset is what the author wrote, and what the game builds
 		// from it is what this mod set could resolve. See dropdownLadderLine.
-		params = append(params, Str(dropdownLadderLine))
+		params = append(params, say(dropdownLadderLine).onSetting(prefix, "\n"))
 	case presetsCost:
 		for _, c := range p.cost {
-			params = append(params, presetLine(full, c.Value, costPresetTail(c)...))
+			params = append(params, costPresetLine(prefix, full, c))
 		}
 	}
 	// THE SWITCH LINE LAST, because it is about the field beside this one
 	// rather than about any preset above it.
-	params = append(params, Str(dropdownSwitchLine(l.relativeOrder(i, p.text-1))))
+	params = append(params, dropdownSwitchLine(l.sitsAbove(i, p.text-1)).onSetting(prefix, "\n"))
 	return localisedGroup(params)
 }
 
@@ -960,19 +960,21 @@ func (l *Lib) costDropdownComposesPresetLines(spec *TechSpec) bool {
 		l.validDropdownSetting(by.Setting) && l.validPacksSetting(c.Packs)
 }
 
-// relativeOrder is the word that says where the setting at other sits on the
-// settings screen relative to the one at self: above or below.
+// sitsAbove says whether the setting at other sits above the one at self on the
+// settings screen, which is what a composed sentence about the pair says.
 //
 // IT COMPARES THE EMITTED ORDER STRINGS, the same ones PlanSettings writes into
 // the prototypes, because that is what the engine sorts by. A composed sentence
 // that said "the option chosen above" would otherwise be a guess about a
 // declaration order the consumer is free to choose, and OrderAfter and the
 // Legacy constructors both let them choose one where the guess is wrong.
-func (l *Lib) relativeOrder(self, other int) string {
-	if l.settings[other].emittedOrder(other) < l.settings[self].emittedOrder(self) {
-		return "above"
-	}
-	return "below"
+//
+// IT ANSWERS A FACT AND NOT A WORD. It used to return "above" or "below" for
+// three sentences to splice in, and no other language can be translated that
+// way: the word inflects, or moves, or takes the sentence with it. So each of
+// the three is a pair of whole sentences and this picks one.
+func (l *Lib) sitsAbove(self, other int) bool {
+	return l.settings[other].emittedOrder(other) < l.settings[self].emittedOrder(self)
 }
 
 // textSwitchLine is the sentence on a TEXT setting that says what decides while
@@ -984,19 +986,42 @@ func (l *Lib) relativeOrder(self, other int) string {
 // other a zero, and a player who meets the two on one screen meets one sentence
 // shape rather than two. The verb differs with what is on the other side, a
 // dropdown that DECIDES against a list that APPLIES, and that is the whole of
-// what the two arms differ by.
-func (l *Lib) textSwitchLine(i int) string {
-	if d := l.textSwitchDropdown(i); d >= 0 {
-		return "\nLeave this as default and the option chosen " + l.relativeOrder(i, d) + " decides; anything else applies instead."
+// what the arms differ by.
+func (l *Lib) textSwitchLine(i int) said {
+	d := l.textSwitchDropdown(i)
+	switch {
+	case d < 0:
+		return say(textSwitchOwnList)
+	case l.sitsAbove(i, d):
+		return say(textSwitchAbove)
 	}
-	return "\nLeave this as default and this mod's own list applies; anything else applies instead."
+	return say(textSwitchBelow)
 }
+
+var (
+	textSwitchAbove = phrase{"text-switch-above",
+		"Leave this as default and the option chosen above decides; anything else applies instead."}
+	textSwitchBelow = phrase{"text-switch-below",
+		"Leave this as default and the option chosen below decides; anything else applies instead."}
+	textSwitchOwnList = phrase{"text-switch-own-list",
+		"Leave this as default and this mod's own list applies; anything else applies instead."}
+)
 
 // dropdownSwitchLine is the sentence appended to a DROPDOWN's composed
 // description: the text setting beside it wins whenever it is not on the word.
-func dropdownSwitchLine(where string) string {
-	return "\nThe setting " + where + " applies instead while it does not say default."
+func dropdownSwitchLine(above bool) said {
+	if above {
+		return say(dropdownSwitchAbove)
+	}
+	return say(dropdownSwitchBelow)
 }
+
+var (
+	dropdownSwitchAbove = phrase{"dropdown-switch-above",
+		"The setting above applies instead while it does not say default."}
+	dropdownSwitchBelow = phrase{"dropdown-switch-below",
+		"The setting below applies instead while it does not say default."}
+)
 
 // textSwitchDropdown is the dropdown setting that decides while the text
 // setting at i says default, or -1 when the declaration that reads it has none.
@@ -1132,13 +1157,25 @@ func (l *Lib) researchNumberSettings() []researchNumber {
 // in front of this walk, and researchNumberSettings steps past exactly the
 // declarations it steps past, so the maximum is declared and the minimum is
 // too.
-func (l *Lib) researchRangeLine(i int, s settingDecl, dropdown int) string {
-	if dropdown >= 0 {
-		return "\nLeave this at 0 and the option chosen " + l.relativeOrder(i, dropdown) +
-			" supplies the number; otherwise a whole number up to " + l.lang.amount(s.spec.Max) + "."
+func (l *Lib) researchRangeLine(i int, s settingDecl, dropdown int) said {
+	highest := l.lang.amount(s.spec.Max)
+	switch {
+	case dropdown < 0:
+		return say(numberRange, l.lang.amount(s.spec.Min), highest)
+	case l.sitsAbove(i, dropdown):
+		return say(numberSwitchAbove, highest)
 	}
-	return "\nA whole number from " + l.lang.amount(s.spec.Min) + " to " + l.lang.amount(s.spec.Max) + "."
+	return say(numberSwitchBelow, highest)
 }
+
+var (
+	numberSwitchAbove = phrase{"number-switch-above",
+		"Leave this at 0 and the option chosen above supplies the number; otherwise a whole number up to __1__."}
+	numberSwitchBelow = phrase{"number-switch-below",
+		"Leave this at 0 and the option chosen below supplies the number; otherwise a whole number up to __1__."}
+	numberRange = phrase{"number-range",
+		"A whole number from __1__ to __2__."}
+)
 
 // localeRef is how this library references a locale key: the engine's own
 // ALTERNATIVES form, {"?", {"section.key"}, "raw"}, and never the bare
@@ -1171,12 +1208,10 @@ func (l *Lib) researchRangeLine(i int, s settingDecl, dropdown int) string {
 // one parameter slot of the table holding it, the same as the bare key table it
 // replaces, against the measured ceilings maxLocalisedParams records (20
 // parameters per table, 20 levels of depth, no global table budget). The
-// library's realistic worst composition loses nothing it can reach: the
-// theoretical preset ceiling drops from 342 to 323 on a COST dropdown, and a
-// 323-preset description carrying 647 wrappers both loads and resolves in
-// full. An INGREDIENT dropdown's is 322 rather than 323, by arithmetic and not
-// by a second measurement: dropdownLadderLine spends one parameter slot a
-// preset would otherwise have, and nothing else about the shape differs.
+// library's realistic worst composition loses nothing it can reach: a dropdown
+// of either kind takes 284 presets and is refused at 285, measured on 2.1.28
+// with the preset lines carrying keys of their own, and
+// TestADropdownStaysInsideTheDepthCeilingTo284Presets holds the number.
 func localeRef(section, key, raw string) Value {
 	return Arr(Str("?"), Arr(Str(section+"."+key)), Str(raw))
 }
@@ -1238,10 +1273,11 @@ func descriptionRef(kind, name string) (Value, bool) {
 // with: the consumer's own entry, then the four or five things this library
 // owes the player about the field beside it.
 //
-// SIX PARAMETERS AT MOST, and none of them a table beyond the consumer's key
-// and the localeRef wrapper around it, so the twenty-parameter ceiling
-// maxLocalisedParams records is nowhere near reached and the shape needs no
-// nesting rule of its own.
+// SIX PARAMETERS AT MOST, one per line: the consumer's own entry and up to five
+// sentences, each in the wrapper said.onSetting builds. A sentence's own values
+// sit inside its wrapper, so the twenty-parameter ceiling maxLocalisedParams
+// records is nowhere near reached and the shape needs no nesting rule of its
+// own.
 //
 // THE LINES ARE THE ANSWER TO WHAT A CLIENT MEASUREMENT FOUND. A player
 // standing in the Mod Settings screen reads the tooltip whole (measured on
@@ -1252,7 +1288,7 @@ func descriptionRef(kind, name string) (Value, bool) {
 // description is where the library can say what the field takes; the closed
 // dropdown's LABEL beside it is truncated at about 37 characters, which is why
 // nothing a player needs may live in a label. The default line shows the list
-// the word default stands for, in the internal names the field actually takes;
+// this field is declared with, in the internal names it actually takes;
 // the ladder line, where this field has one, says that the list the game builds
 // from it can be shorter than the list shown; the format line says what to
 // write and states the ceiling; the switch line says which of the two fields is
@@ -1275,20 +1311,26 @@ func descriptionRef(kind, name string) (Value, bool) {
 // INGREDIENTS SAYS WHICH OF THE TWO TEXT SETTINGS THIS IS, and it decides two
 // things: the ladder line's vocabulary, and whether the format line names the
 // word none. See textLadderLine and textFormatLine.
-func textDescription(head Value, rendered, switchLine string, ingredients, ladder bool) Value {
+func textDescription(prefix string, head Value, rendered string, switchLine said, ingredients, ladder bool) Value {
 	params := make([]Value, 0, 6)
 	params = append(params,
 		Str(""),
 		head,
-		Str("\ndefault: "+rendered))
+		say(defaultLine, rendered).onSetting(prefix, "\n"))
 	if ladder {
-		params = append(params, Str(textLadderLine(ingredients)))
+		params = append(params, textLadderLine(ingredients).onSetting(prefix, "\n"))
 	}
 	return Arr(append(params,
-		Str(textFormatLine(ingredients)),
-		Str(switchLine),
-		Str(textFallbackLine))...)
+		textFormatLine(ingredients).onSetting(prefix, "\n"),
+		switchLine.onSetting(prefix, "\n"),
+		say(textFallbackLine).onSetting(prefix, "\n"))...)
 }
+
+// defaultLine is the list this field is declared with, on the field itself. IT IS
+// WHAT THE WORD default GIVES ONLY WHERE NO DROPDOWN SITS BESIDE THE FIELD; beside
+// one the chosen option decides, and the switch line below says so. The word before the colon is the one a player types, in every
+// language, so an entry for this line that lost it is a finding.
+var defaultLine = phrase{"default-line", "default: __1__"}
 
 // numberDescription is the whole localised_description a RESEARCH NUMBER is
 // emitted with: the consumer's own entry, then the range the field takes.
@@ -1297,11 +1339,11 @@ func textDescription(head Value, rendered, switchLine string, ingredients, ladde
 // field with no visible bounds, and 0 there means something the player cannot
 // guess: the dropdown beside it decides. Both sentences live in
 // researchRangeLine, and this is the shape they are emitted in.
-func numberDescription(head Value, rangeLine string) Value {
+func numberDescription(prefix string, head Value, rangeLine said) Value {
 	return Arr(
 		Str(""),
 		head,
-		Str(rangeLine),
+		rangeLine.onSetting(prefix, "\n"),
 	)
 }
 
@@ -1323,28 +1365,35 @@ func numberDescription(head Value, rangeLine string) Value {
 // EVERY COMPOSITION THIS LIBRARY EMITS, which is why the words are not a row
 // count: the default line is directly above this one beside a dropdown, and one
 // line above it where the ladder line is composed. It used to be three lines up.
-func textFormatLine(ingredients bool) string {
-	line := "\nInternal names, as on the default line, up to " +
-		strconv.Itoa(maxListChars) + " characters."
+//
+// AND IT IS A SLOT IN THE SENTENCE, so a translation cannot carry an old one
+// either: an entry that wrote the digits out is a finding for a slot it lost.
+func textFormatLine(ingredients bool) said {
+	limit := strconv.Itoa(maxListChars)
 	if ingredients {
-		line += ingredientNoneClause
+		return say(ingredientFormat, limit)
 	}
-	return line
+	return say(packsFormat, limit)
 }
 
-// ingredientNoneClause is the word none, disclosed on the one setting kind that
-// takes it.
+// packsFormat and ingredientFormat are the two of them, and what separates them
+// is the word none, disclosed on the one setting kind that takes it.
 //
 // THE WORD IS A FEATURE AND WAS DOCUMENTED NOWHERE A PLAYER LOOKS. none empties
 // an ingredient list, the recipe reaches the game with no ingredients at all,
 // and the recycling recipe the engine derives from it goes with it. That is a
 // legitimate thing for a player to want, so it is kept and said out loud.
 //
-// AND IT IS NOT SAID ON A PACKS SETTING, which is why it is a clause of its own
-// rather than part of the sentence above it. A packs list REFUSES the word,
-// with "research takes at least one science pack": telling a player to type a
-// word the library turns down would be worse than saying nothing at all.
-const ingredientNoneClause = " The word none empties the list, so the recipe costs nothing to craft."
+// AND IT IS NOT SAID ON A PACKS SETTING, which is why there are two sentences
+// rather than one with a clause added. A packs list REFUSES the word, with
+// "research takes at least one science pack": telling a player to type a word
+// the library turns down would be worse than saying nothing at all.
+var (
+	packsFormat = phrase{"text-format-packs",
+		"Internal names, as on the default line, up to __1__ characters."}
+	ingredientFormat = phrase{"text-format-ingredients",
+		"Internal names, as on the default line, up to __1__ characters. The word none empties the list, so the recipe costs nothing to craft."}
+)
 
 // textLadderLine is what a RESOLVE-OR-DROP ladder costs the list a text
 // setting renders, said on the field that renders it, and packs and
@@ -1399,11 +1448,11 @@ const ingredientNoneClause = " The word none empties the list, so the recipe cos
 // LINE is the list that applies and this line sits directly under it.
 // textCarriesLadderLine is where the choice is made, and it reads the same
 // textSwitchDropdown walk the switch line uses.
-func textLadderLine(ingredients bool) string {
+func textLadderLine(ingredients bool) said {
 	if ingredients {
-		return ingredientLadderLine
+		return say(ingredientLadderLine)
 	}
-	return packsLadderLine
+	return say(packsLadderLine)
 }
 
 // ingredientLadderLine is textLadderLine's INGREDIENT arm: the entry goes, and
@@ -1414,7 +1463,8 @@ func textLadderLine(ingredients bool) string {
 // chose names something your mods do not have, the next name it offers is used
 // instead" spent eighteen words setting up a condition the shorter opening
 // states as a fact about the entry itself.
-const ingredientLadderLine = "\nAn entry your mods lack takes the mod's next name for it or is left out; two landing on one name are added, so what you craft can be shorter than shown."
+var ingredientLadderLine = phrase{"text-ladder-ingredients",
+	"An entry your mods lack takes the mod's next name for it or is left out; two landing on one name are added, so what you craft can be shorter than shown."}
 
 // packsLadderLine is textLadderLine's PACKS arm, in the packs vocabulary: a
 // pack rather than a name, and a research that takes fewer of them rather than
@@ -1432,7 +1482,8 @@ const ingredientLadderLine = "\nAn entry your mods lack takes the mod's next nam
 // on a distinction the screen had already made; the vocabulary that separates
 // this arm from the ingredient one is "pack" against "name" and "the research"
 // against "what you craft", which is what the two negative gate checks read.
-const packsLadderLine = "\nA pack your mods lack takes the mod's next name for it or is left out; two landing on one pack are added, so the research can take fewer packs than shown."
+var packsLadderLine = phrase{"text-ladder-packs",
+	"A pack your mods lack takes the mod's next name for it or is left out; two landing on one pack are added, so the research can take fewer packs than shown."}
 
 // dropdownLadderLine is the same disclosure on an INGREDIENT DROPDOWN, where
 // the lists it is about are the author's PRESETS rather than one default list.
@@ -1463,7 +1514,8 @@ const packsLadderLine = "\nA pack your mods lack takes the mod's next name for i
 // disclosed where it happens, on the technology's tooltip, by packDroppedNote
 // and packlessSourceNote; a sentence on the dropdown would be about a list
 // that dropdown does not render.
-const dropdownLadderLine = "\nAn entry your mods lack takes the mod's next name for it or is left out; two landing on one name are added, so an option can craft a shorter list than it shows."
+var dropdownLadderLine = phrase{"dropdown-ladder",
+	"An entry your mods lack takes the mod's next name for it or is left out; two landing on one name are added, so an option can craft a shorter list than it shows."}
 
 // textFallbackLine is what happens to a text this library cannot use.
 //
@@ -1494,9 +1546,11 @@ const dropdownLadderLine = "\nAn entry your mods lack takes the mod's next name 
 // reason can be: resolution.fallbackFact is what puts it there, which is what
 // keeps this line's second clause true. Naming both places, the log or the load
 // error, is therefore the whole claim this line is allowed to make.
-const textFallbackLine = "\nText this mod cannot use is set aside as though it said default; the reason is in the log or the load error."
+var textFallbackLine = phrase{"text-set-aside",
+	"Text this mod cannot use is set aside as though it said default; the reason is in the log or the load error."}
 
-// presetLine is one preset's line in a composed dropdown description.
+// presetLabel is what a preset's line opens with: the option's own name, as the
+// closed dropdown shows it.
 //
 // THE VALUE IS LABELLED BY ITS OWN LOCALE ENTRY, not by its raw key, because
 // the settings screen shows the player the localised label and a description
@@ -1506,24 +1560,24 @@ const textFallbackLine = "\nText this mod cannot use is set aside as though it s
 // dropdown needs is REQUIRED by the locale checker, so where it is missing the
 // checker has already said so and localeRef's raw fallback shows the player
 // the internal value, which is a thing they can type.
-//
-// THE TAIL IS VALUES RATHER THAN A STRING because a cost line ends in a
-// localised name and an ingredient line ends in a rendering this library wrote.
-// Whatever the tail holds, the whole line is ONE parameter of the group above
-// it, so localisedGroup's nesting rule counts it as one; and the tables the
-// tail brings are the line's own elements, so they sit BESIDE the label, at
-// the same level, not below it. A one-preset cost description is four table
-// levels deep whichever tail it carries, which is what
-// TestPlanSettingsComposesACostDropdownDescription's golden shows: three, plus
-// the one level every localeRef wrapper spends.
-func presetLine(setting, value string, tail ...Value) Value {
-	items := make([]Value, 0, 3+len(tail))
-	items = append(items, Str(""), Str("\n"), localeRef("string-mod-setting", setting+"-"+value, value))
-	return Arr(append(items, tail...)...)
+func presetLabel(setting, value string) Value {
+	return localeRef("string-mod-setting", setting+"-"+value, value)
 }
 
-// ingredientPresetHead opens the second line of an INGREDIENT preset, and it is
-// a line of its own rather than a separator.
+// ingredientPresetLine is one INGREDIENT preset: its name, and under it what it
+// crafts in the words the field beside it takes.
+//
+// THE WHOLE LINE IS ONE PARAMETER of the group above it, so localisedGroup's
+// nesting rule counts it as one whatever it holds, and so does a cost preset's.
+// Each is five levels deep, which is what the depth ceiling at localisedGroup
+// is counted from.
+func ingredientPresetLine(prefix, setting, value, rendered string) Value {
+	return Arr(Str(""), Str("\n"), presetLabel(setting, value),
+		say(presetToType, rendered).onSetting(prefix, "\n  "))
+}
+
+// presetToType is the second line of an INGREDIENT preset, and it is a line of
+// its own rather than a separator.
 //
 // TWO VOCABULARIES ARE NOT ONE RUN OF TEXT. A preset's label is the consumer's
 // display prose ("Default: 4 iron plates, 2 gears") and the rendering after it
@@ -1540,12 +1594,24 @@ func presetLine(setting, value string, tail ...Value) Value {
 // to put in the field. The instruction was the whole point of the line and the
 // second word is what makes it one.
 //
-// A COST PRESET KEEPS ITS ": cost of " (see costPresetTail) because it has only
+// A COST PRESET KEEPS ITS ": cost of " (see costPresetLine) because it has only
 // one vocabulary: a localised label followed by a localised technology name is
 // prose throughout, and there is nothing in it to copy.
-const ingredientPresetHead = "\n  to type: "
+//
+// THE BREAK AND THE INDENT ARE NOT IN THE SENTENCE. They are the lead
+// ingredientPresetLine hands over, so an entry cannot lose either.
+var presetToType = phrase{"preset-to-type", "to type: __1__"}
 
-// costPresetTail is what a research preset says it costs: the ladder's FIRST
+// presetCost and presetFallbackCost are a research preset's line, and THE
+// OPTION'S NAME IS A SLOT IN BOTH. The colon after it is part of a sentence
+// about the option, and the languages this is translated into do not all put
+// one there, or put a space in front of it when they do.
+var (
+	presetCost         = phrase{"preset-cost", "__1__: cost of __2__"}
+	presetFallbackCost = phrase{"preset-fallback-cost", "__1__: the fallback cost"}
+)
+
+// costPresetLine is what a research preset says it costs: the ladder's FIRST
 // source, which is the technology whose unit would be copied. A ladder with no
 // rungs at all falls back, and says so.
 //
@@ -1583,7 +1649,7 @@ const ingredientPresetHead = "\n  to type: "
 // the consumer the entire tooltip, silently, which is what the client probe
 // measured.
 //
-// AND Display REPLACES THE WHOLE TAIL, both arms of it. An author who writes
+// AND Display REPLACES WHAT FOLLOWS THE NAME, in both arms. An author who writes
 // one is saying what this option costs in their own words, which is the one
 // thing this stage cannot work out for itself: it sees mods and never
 // data.raw, so what it would otherwise name is the ladder's FIRST rung, which
@@ -1591,14 +1657,21 @@ const ingredientPresetHead = "\n  to type: "
 // replaces "the fallback cost" as readily as it replaces a technology's name,
 // because a choice with no source at all is exactly one an author may want to
 // describe. See CostChoice.Display.
-func costPresetTail(c CostChoice) []Value {
+//
+// AND THAT LINE CARRIES NO KEY OF THIS LIBRARY'S, because the sentence is the
+// author's and not this library's to offer for translation. A mod that is
+// translated leaves Display out: docs/usage.md says so.
+func costPresetLine(prefix, setting string, c CostChoice) Value {
+	label := presetLabel(setting, c.Value)
 	if c.Display != "" {
-		return []Value{Str(": " + c.Display)}
+		return Arr(Str(""), Str("\n"), label, Str(": "+c.Display))
 	}
-	if len(c.Sources) == 0 {
-		return []Value{Str(": the fallback cost")}
+	line := said{phrase: presetFallbackCost, values: []Value{label}}
+	if len(c.Sources) > 0 {
+		line = said{phrase: presetCost,
+			values: []Value{label, localeRef("technology-name", c.Sources[0], c.Sources[0])}}
 	}
-	return []Value{Str(": cost of "), localeRef("technology-name", c.Sources[0], c.Sources[0])}
+	return line.onSetting(prefix, "\n")
 }
 
 // localisedGroup wraps parameters in a concatenating localised string, nesting
@@ -1614,7 +1687,7 @@ func costPresetTail(c CostChoice) []Value {
 // has written; the nesting exists so that the one past the fill point is a line
 // in a tooltip rather than a load failure naming nothing useful.
 // TestIngredientDropdownDescriptionNestsPastSeventeenPresets and
-// TestCostDropdownDescriptionNestsPastNineteenPresets pin the two points.
+// TestCostDropdownDescriptionNestsPastEighteenPresets pin the two points.
 func localisedGroup(params []Value) Value {
 	items := make([]Value, 0, maxLocalisedParams+1)
 	items = append(items, Str(""))
@@ -2032,6 +2105,13 @@ func (l *Lib) ingredientsFromLine(recipe, setting, dropdown, chosen string, pars
 // A ZERO VALUE IS NO TIER AT ALL, which is TechSpec.CostFrom on its own: there
 // is nothing to defer to, so the three settings are the whole price and the
 // cost is built fresh from them exactly as it always was.
+//
+// IT IS HANDED OVER BY POINTER, and the reason is the lowering, as it is for
+// afterResolution. By value TinyGo spreads every field of it into an argument
+// of its own, 75 of them across the call, and resolve holds each one in a Lua
+// register while it makes it: the packaged module stopped compiling at
+// "function or expression too complex" when the note grew from a string into a
+// phrase with its values.
 type costTier struct {
 	has bool
 	// unit is the tier's own unit map, whatever it holds: a count_formula, a
@@ -2053,7 +2133,7 @@ type costTier struct {
 	// the tier's sentences one at a time. It is the TOOLTIP half of what source
 	// used to do, and it covers what naming sentences cannot: see
 	// resolution.noteAt.
-	note string
+	note said
 }
 
 // resolveCustomCost is a research cost the player writes: the count and the
@@ -2076,7 +2156,7 @@ type costTier struct {
 // is what keeps a plan that declares no pack setting from shipping it. See
 // language: packsSetting is the only place this function's name appears
 // outside this line.
-func (l *Lib) resolveCustomCost(w, text World, res *resolution, prefix string, t techDecl, c *CustomCost, tier costTier, tgt noteTarget) (Value, bool) {
+func (l *Lib) resolveCustomCost(w, text World, res *resolution, prefix string, t techDecl, c *CustomCost, tier *costTier, tgt noteTarget) (Value, bool) {
 	countSetting := l.settings[c.Count.index-1]
 	secondsSetting := l.settings[c.Seconds.index-1]
 	packsSetting := l.settings[c.Packs.index-1]

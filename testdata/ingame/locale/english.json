@@ -1,0 +1,64 @@
+{
+  "item": {
+    "descriptions": {
+      "fkrecipes-example-hardened-steel-plate": "Quenched and tempered, for tools that keep an edge."
+    },
+    "names": {
+      "fkrecipes-example-hardened-steel-plate": "Hardened steel plate",
+      "fkrecipes-example-steel-rivet": "Steel rivet"
+    }
+  },
+  "recipe": {
+    "descriptions": {
+      "fkrecipes-example-hardened-steel-plate-quenching": "Quench the plate, then temper it back to workable.\nThe stored value of fkrecipes-example-quench-ingredients could not be used, so the game loaded as though that setting had been left alone. The reason is in the log. Changing a recipe empties an assembling machine's input slots of anything the new list does not use.",
+      "fkrecipes-example-steel-chain": "Links of rivets"
+    },
+    "names": {
+      "fkrecipes-example-hardened-steel-plate-quenching": "Hardened steel plate",
+      "fkrecipes-example-hardened-steel-plate-recycling": "Hardened steel plate recycling",
+      "fkrecipes-example-hardened-tip-rivet": "Hardened tip rivets",
+      "fkrecipes-example-salvaged-steel-rivet": "Salvaged steel rivets",
+      "fkrecipes-example-scaffold-bracket": "Scaffold bracket",
+      "fkrecipes-example-scaffold-tie": "Scaffold tie",
+      "fkrecipes-example-steel-chain": "Steel chain",
+      "fkrecipes-example-steel-rivet": "Steel rivets",
+      "fkrecipes-example-steel-rivet-recycling": "Steel rivet recycling"
+    }
+  },
+  "setting": {
+    "descriptions": {
+      "fkrecipes-example-chain-count": "fkrecipes-example-chain-count\nA whole number from 1 to 100000.",
+      "fkrecipes-example-chain-ingredients": "fkrecipes-example-chain-ingredients\ndefault: 4 fkrecipes-example-steel-rivet\nInternal names, as on the default line, up to 2000 characters. The word none empties the list, so the recipe costs nothing to craft.\nLeave this as default and the option chosen above decides; anything else applies instead.\nText this mod cannot use is set aside as though it said default; the reason is in the log or the load error.",
+      "fkrecipes-example-chain-links": "fkrecipes-example-chain-links\nshort\n  to type: 4 fkrecipes-example-steel-rivet\nlong\n  to type: 8 fkrecipes-example-steel-rivet, 1 steel-plate\nAn entry your mods lack takes the mod's next name for it or is left out; two landing on one name are added, so an option can craft a shorter list than it shows.\nThe setting below applies instead while it does not say default.",
+      "fkrecipes-example-chain-packs": "fkrecipes-example-chain-packs\ndefault: 1 automation-science-pack\nA pack your mods lack takes the mod's next name for it or is left out; two landing on one pack are added, so the research can take fewer packs than shown.\nInternal names, as on the default line, up to 2000 characters.\nLeave this as default and this mod's own list applies; anything else applies instead.\nText this mod cannot use is set aside as though it said default; the reason is in the log or the load error.",
+      "fkrecipes-example-chain-seconds": "fkrecipes-example-chain-seconds\nA whole number from 1 to 600.",
+      "fkrecipes-example-hardened-tools": "Adds the hardened steel line, its scaffolding and the research that unlocks them.",
+      "fkrecipes-example-quench-ingredients": "fkrecipes-example-quench-ingredients\ndefault: 2 tungsten-plate, 4 fkrecipes-example-steel-rivet, 1 tungsten-carbide\nInternal names, as on the default line, up to 2000 characters. The word none empties the list, so the recipe costs nothing to craft.\nLeave this as default and the option chosen above decides; anything else applies instead.\nText this mod cannot use is set aside as though it said default; the reason is in the log or the load error.",
+      "fkrecipes-example-quench-medium": "fkrecipes-example-quench-medium\nwater\n  to type: 2 tungsten-plate, 4 fkrecipes-example-steel-rivet, 1 tungsten-carbide\noil\n  to type: 2 steel-plate, 2 fkrecipes-example-steel-rivet, 1 light-oil-barrel\nAn entry your mods lack takes the mod's next name for it or is left out; two landing on one name are added, so an option can craft a shorter list than it shows.\nThe setting below applies instead while it does not say default.",
+      "fkrecipes-example-rivet-ingredients": "fkrecipes-example-rivet-ingredients\ndefault: 1 iron-plate\nAn entry your mods lack takes the mod's next name for it or is left out; two landing on one name are added, so what you craft can be shorter than shown.\nInternal names, as on the default line, up to 2000 characters. The word none empties the list, so the recipe costs nothing to craft.\nLeave this as default and this mod's own list applies; anything else applies instead.\nText this mod cannot use is set aside as though it said default; the reason is in the log or the load error.",
+      "fkrecipes-example-tips-count": "fkrecipes-example-tips-count\nLeave this at 0 and the option chosen above supplies the number; otherwise a whole number up to 100000.",
+      "fkrecipes-example-tips-packs": "fkrecipes-example-tips-packs\ndefault: 1 automation-science-pack, 1 military-science-pack\nA pack your mods lack takes the mod's next name for it or is left out; two landing on one pack are added, so the research can take fewer packs than shown.\nInternal names, as on the default line, up to 2000 characters.\nLeave this as default and the option chosen above decides; anything else applies instead.\nText this mod cannot use is set aside as though it said default; the reason is in the log or the load error.",
+      "fkrecipes-example-tips-research-tier": "fkrecipes-example-tips-research-tier\nprojectile: as much as the seventh projectile damage level, or the overhaul pack's own hardening\nmilitary: cost of military-4\nThe setting below applies instead while it does not say default.",
+      "fkrecipes-example-tips-seconds": "fkrecipes-example-tips-seconds\nLeave this at 0 and the option chosen above supplies the number; otherwise a whole number up to 600.",
+      "steelworks-scaffold-count": "steelworks-scaffold-count\nLeave this at 0 and the option chosen above supplies the number; otherwise a whole number up to 100000.",
+      "steelworks-scaffold-packs": "steelworks-scaffold-packs\ndefault: 1 automation-science-pack\nA pack your mods lack takes the mod's next name for it or is left out; two landing on one pack are added, so the research can take fewer packs than shown.\nInternal names, as on the default line, up to 2000 characters.\nLeave this as default and the option chosen above decides; anything else applies instead.\nText this mod cannot use is set aside as though it said default; the reason is in the log or the load error.",
+      "steelworks-scaffold-parts": "What one scaffold bracket is made of while this is not on default.\nLight scaffolding is the cheap bill; heavy is the one that holds a roof up.\ndefault: 2 iron-plate\nInternal names, as on the default line, up to 2000 characters. The word none empties the list, so the recipe costs nothing to craft.\nLeave this as default and the option chosen below decides; anything else applies instead.\nText this mod cannot use is set aside as though it said default; the reason is in the log or the load error.",
+      "steelworks-scaffold-seconds": "steelworks-scaffold-seconds\nLeave this at 0 and the option chosen above supplies the number; otherwise a whole number up to 600.",
+      "steelworks-scaffold-tier": "Which bill the scaffolding line is built to, and which technology pays for raising it.\nlight\n  to type: 2 iron-plate\nheavy\n  to type: 4 steel-plate\nAn entry your mods lack takes the mod's next name for it or is left out; two landing on one name are added, so an option can craft a shorter list than it shows.\nThe setting above applies instead while it does not say default."
+    }
+  },
+  "technology": {
+    "descriptions": {
+      "fkrecipes-example-hardened-steel": "Quenching steel plate to make it hold an edge.",
+      "fkrecipes-example-hardened-tips": "Every level puts a harder edge on the same tools.\nThe stored value of fkrecipes-example-tips-packs could not be used, so the game loaded as though that setting had been left alone. The reason is in the log.",
+      "fkrecipes-example-tip-finishing": "This research costs what fkrecipes-example-hardened-tips costs, and the description of that research says what happened to its cost in this game."
+    },
+    "names": {
+      "fkrecipes-example-hardened-steel": "Hardened steel",
+      "fkrecipes-example-hardened-tips": "Hardened tool tips",
+      "fkrecipes-example-scaffold-raising": "Scaffold raising",
+      "fkrecipes-example-steel-riveting": "Steel riveting",
+      "fkrecipes-example-tip-finishing": "Finished tool tips"
+    }
+  }
+}

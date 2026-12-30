@@ -56,9 +56,9 @@ const FORBIDDEN: &[(&str, &str)] = &[
 /// The two come from one walk because they are one question asked twice: what
 /// in this file is text a player reads, and what in it is code. A second
 /// scanner would be a second answer.
-struct Scan {
-    literals: Vec<(usize, String)>,
-    code: String,
+pub(crate) struct Scan {
+    pub(crate) literals: Vec<(usize, String)>,
+    pub(crate) code: String,
 }
 
 /// Every string literal in `text`, with its 1-based line number.
@@ -71,7 +71,7 @@ fn string_literals(text: &str) -> Vec<(usize, String)> {
     scan(text).literals
 }
 
-fn scan(text: &str) -> Scan {
+pub(crate) fn scan(text: &str) -> Scan {
     let b: Vec<char> = text.chars().collect();
     let mut out = Vec::new();
     let mut code = String::with_capacity(text.len());
@@ -1087,7 +1087,7 @@ fn only_the_hand_over_writes_the_resolved_recipes() {
 /// own scaffolding, and its fixture world keeps a `recipes` vector of its own
 /// that it pushes onto. The Go twin makes the same exclusion when
 /// packageSources drops every `_test.go`.
-fn crate_modules(root: &std::path::Path) -> Vec<PathBuf> {
+pub(crate) fn crate_modules(root: &std::path::Path) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = Vec::new();
     let mut stack = alloc::vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
@@ -1959,7 +1959,7 @@ const NOTE_COMPOSERS: &[NoteComposer] = &[
     },
     NoteComposer {
         name: "ingredientless_note",
-        bytes: 112,
+        bytes: 213,
         player: false,
         what: "every ingredient the recipe names was put to the game and every ladder ran out, so the recipe is emitted with none and costs nothing to craft",
     },
@@ -1989,7 +1989,7 @@ const NOTE_COMPOSERS: &[NoteComposer] = &[
     },
     NoteComposer {
         name: "clamped_fluid_note",
-        bytes: 145,
+        bytes: 246,
         player: false,
         what: "two ladders landed on one fluid above the engine's 1e301",
     },
@@ -2007,18 +2007,12 @@ const NOTE_COMPOSERS: &[NoteComposer] = &[
     },
 ];
 
-/// The wrappers a composer's sentence may be handed to on the way into
-/// `note_on`. They compose no sentence of their own, so they are looked THROUGH
-/// rather than counted: see `with_destruction`, which joins the engine's own
-/// permanent cost to a note whose ingredient list moved.
-const NOTE_DECORATORS: &[&str] = &["with_destruction"];
-
 /// Each composer's sentence with nothing in the slot a name goes in. `None` for
 /// a name the crate does not define, which is how a call site naming something
 /// that is not a composer reaches its own failure.
 fn note_at_empty_slot(name: &str) -> Option<String> {
     use crate::data::*;
-    Some(match name {
+    let note = match name {
         "fallback_note" => fallback_note("", false),
         "pack_dropped_note" => pack_dropped_note(""),
         "packless_source_note" => packless_source_note(""),
@@ -2028,16 +2022,17 @@ fn note_at_empty_slot(name: &str) -> Option<String> {
         "unreadable_source_note" => unreadable_source_note(""),
         "unreadable_copy_note" => unreadable_copy_note(""),
         "copied_cost_note" => copied_cost_note(""),
-        "clamped_item_note" => clamped_item_note(""),
+        "clamped_item_note" => clamped_item_note("", false),
         "clamped_fluid_note" => clamped_fluid_note(""),
         "cycle_prereq_note" => cycle_prereq_note(""),
         "cycle_splice_note" => cycle_splice_note(""),
         _ => return None,
-    })
+    };
+    Some(note.text(""))
 }
 
 /// Every function called inside the argument list of the `note_on` starting at
-/// `at`, with the decorators looked through. A composer is what is left.
+/// `at`.
 fn note_composers_at(code: &[char], at: usize) -> Vec<String> {
     let mut i = at;
     while i < code.len() && code[i] != '(' {
@@ -2082,9 +2077,6 @@ fn note_composers_at(code: &[char], at: usize) -> Vec<String> {
             continue;
         }
         let name: String = code[start..j].iter().collect();
-        if NOTE_DECORATORS.contains(&name.as_str()) {
-            continue;
-        }
         out.push(name);
     }
     out
@@ -2130,7 +2122,7 @@ fn every_note_call_site_is_accounted_for() {
                     line_of(&code, at)
                 )),
                 _ => problems.push(format!(
-                    "{}:{}: a note_on call names {:?}; exactly one of them is the composer and the rest have to be decorators listed in NOTE_DECORATORS",
+                    "{}:{}: a note_on call names {:?}; a note is ONE sentence with a key of its own, so exactly one composer builds it and nothing is joined onto it",
                     module,
                     line_of(&code, at),
                     named

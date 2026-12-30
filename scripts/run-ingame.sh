@@ -45,7 +45,7 @@
 # BYTES on a data-stage prototype and the recipe note is 245 with its newline,
 # so this row exited 1 with "Localised string key is too large: 245 > 200
 # (limit)." and no dump. Both channels are walked here now, and the recipe's own
-# four description elements are pinned below.
+# whole description is pinned below.
 #
 # THE DEFAULT ROW RUNS TWICE AND THE FLIPPED ROW ONCE. Determinism is a
 # property of the data stage and not of a particular settings file, so the
@@ -78,8 +78,13 @@
 #      row it discarded that way is still sitting in the file this script
 #      wrote: only the file the engine wrote says what actually ran.
 #
+#   8. What a player READS, in English with no translation and in a language
+#      with a whole one: testdata/ingame/locale/, resolved by the engine.
+#
 # FLAGS:
 #   --update   capture the golden lines for this engine, deliberately, and
+#              what a player of the translated mod reads with them (never what
+#              one reads in English, which is evidence: see locale_row), and
 #              re-record testdata/ingame/flipped.golden.dat from what the
 #              writer produces now. That file is a function of flipped.json and
 #              of the writer and of nothing the engine does, so it is recorded
@@ -157,10 +162,24 @@ fail() { echo "  FAIL: $*" >&2; FAIL=1; }
 # beside fail() rather than beside its first caller because the demote arm below
 # runs before that section and a function defined after its caller is a runtime
 # error rather than a failing assertion.
+#
+# said() IS THE SHAPE OF ONE SENTENCE THIS LIBRARY SAYS TO A PLAYER: the
+# consumer's own locale entry first, with the values as its parameters, and the
+# whole English line behind it. The line break in front rides in both
+# alternatives and never in the entry. Each assertion writes the ENGLISH out
+# whole, because that is what a mod that translates nothing shows. saidIn() is
+# the same over a fallback too long for one element.
+#
+# The $names inside are JQ's own, which is why the program is single quoted.
+# shellcheck disable=SC2016
+SAID='def key($id; $values): ["fkrecipes-example-fkrecipes." + $id] + $values;
+def saidIn($lead; $id; $values; $fallback):
+  ["?", (if $lead == "" then key($id; $values) else ["", $lead, key($id; $values)] end), $fallback];
+def said($lead; $id; $english; $values): saidIn($lead; $id; $values; $lead + $english);'
 jqassert() {
   local what="$1" file="$2" filter="$3"
   local got
-  got="$(jq -r "$filter" "$file" 2>&1)" || { fail "$what: the query failed: $got"; return; }
+  got="$(jq -r "$SAID $filter" "$file" 2>&1)" || { fail "$what: the query failed: $got"; return; }
   [ "$got" = "true" ] || fail "$what (the dump says $got)"
 }
 refuse() { echo "run-ingame: $*" >&2; exit 1; }
@@ -583,6 +602,165 @@ for lang in go rust; do
 done
 
 # ---------------------------------------------------------------------------
+# THE LOCALE ROWS: what a player READS, resolved by the engine itself.
+# ---------------------------------------------------------------------------
+#
+# A dump of data.raw holds the localised string TABLE, so nothing above can say
+# what comes out of it. --dump-prototype-locale can: it writes the text the
+# game would show, in the language the configuration names, and it agrees with
+# the client on the one thing that matters most here, that a description holding
+# a bare undefined key is not shown at all (measured on 2.1.28: the prototype is
+# absent from that dump).
+#
+# TWO ROWS, BOTH ON THE FLIPPED SETTINGS so the tooltips carry their notes.
+# `english` is the example as it ships, which has no entry of any kind: what it
+# shows must be testdata/ingame/locale/english.json, and that file was captured
+# from the guest as it was BEFORE a sentence could be translated, so the row is
+# the proof that a consumer who translates nothing changes nothing on screen.
+# `translated` is the same package with translated.cfg installed as its German,
+# played in German.
+#
+# EACH RUN HAS A WRITE DIRECTORY OF ITS OWN, inside this gate's own tree, because
+# Factorio locks the one it uses; that is also what lets the two languages run
+# side by side.
+LOCALE_FIXTURES="$ROOT/testdata/ingame/locale"
+
+# locale_once GUEST ROW LANGUAGE [ENTRIES]. Called in the background, so it
+# returns rather than refuses: the caller reads the status and prints the log.
+locale_once() {
+  local guest="$1" row="$2" language="$3" entries="${4:-}"
+  local dir="$TMP/locale-$guest-$row" out kind
+  mkdir -p "$dir/userdir/config" && cp -R "$TMP/mods-$guest" "$dir/mods" &&
+    cp "$FLIPPED_DAT" "$dir/mods/mod-settings.dat" || return 1
+  if [ -n "$entries" ]; then
+    mkdir -p "$dir/mods/${MODNAME}_${MODVER}/locale/$language" &&
+      cp "$entries" "$dir/mods/${MODNAME}_${MODVER}/locale/$language/fkrecipes.cfg" || return 1
+  fi
+  {
+    echo "[path]"
+    grep '^read-data=' "$CFG" || echo "read-data=__PATH__system-read-data__"
+    echo "write-data=$dir/userdir"
+    echo "[general]"
+    echo "locale=$language"
+  } >"$dir/userdir/config/config.ini"
+  "$FACTORIO" -c "$dir/userdir/config/config.ini" --mod-directory "$dir/mods" \
+    --dump-prototype-locale || return 1
+  # THIS MOD'S OWN PROTOTYPES AND NOT THE GAME'S, so the file is small enough to
+  # read as a diff.
+  out="$dir/userdir/script-output"
+  for kind in mod-setting recipe technology item; do
+    [ -f "$out/$kind-locale.json" ] || { echo "no $kind-locale.json in $out"; return 1; }
+  done
+  # shellcheck disable=SC2016
+  jq -Sn --slurpfile setting "$out/mod-setting-locale.json" --slurpfile recipe "$out/recipe-locale.json" \
+    --slurpfile technology "$out/technology-locale.json" --slurpfile item "$out/item-locale.json" \
+    '{setting: $setting[0], recipe: $recipe[0], technology: $technology[0], item: $item[0]}
+     | map_values(map_values(with_entries(select(.key | test("fkrecipes-example|steelworks")))))' \
+    >"$TMP/resolved-$guest-$row.json"
+}
+
+# locale_row ROW LANGUAGE [ENTRIES] -- both guests side by side, held to each
+# other and then to the committed text.
+locale_row() {
+  local row="$1" golden="$LOCALE_FIXTURES/$1.json" guest pids="" pid broke=""
+  for guest in go rust; do
+    locale_once "$guest" "$@" >"$TMP/locale-$guest-$row.log" 2>&1 &
+    pids="$pids $guest:$!"
+  done
+  # BOTH ARE WAITED FOR before either is reported, so a refusal never leaves the
+  # other engine running over a directory the next run is about to delete.
+  for pid in $pids; do
+    wait "${pid#*:}" || broke="$broke ${pid%%:*}"
+  done
+  for guest in $broke; do
+    tail -30 "$TMP/locale-$guest-$row.log" >&2
+  done
+  [ -z "$broke" ] || refuse "the $row locale run failed for:$broke (the end of each log is above)"
+  if ! cmp -s "$TMP/resolved-go-$row.json" "$TMP/resolved-rust-$row.json"; then
+    fail "the Go and Rust guests read differently to a player in the $row row"
+    diff "$TMP/resolved-go-$row.json" "$TMP/resolved-rust-$row.json" | head -6 >&2 || true
+    return
+  fi
+  if [ -f "$golden" ] && cmp -s "$TMP/resolved-go-$row.json" "$golden"; then
+    echo "  ok: both guests read as $golden"
+    return
+  fi
+  # THE MOD SET DECIDES WHAT IS IN THESE FILES, as it does the hash rows (a
+  # recycling recipe is there because quality is), so a machine with another set
+  # of expansions has nothing to compare and says SKIPPED, with the same
+  # consequence under --strict. The NAMES are what matters and not the versions:
+  # an engine update alone moves none of this library's text. The set they were
+  # taken on is the last row the sidecar holds, because --update writes both.
+  local recorded here
+  recorded="$(grep -v -E '^(#|stale |$)' "$GOLDEN" | tail -1 | cut -d' ' -f5- | sed -E 's/@[^ ]+//g' || true)"
+  here="$(printf '%s' "$MODSET" | sed -E 's/@[^ ]+//g')"
+  if [ -f "$golden" ] && [ -n "$recorded" ] && [ "$recorded" != "$here" ] &&
+     { [ "$UPDATE" = 0 ] || [ "$STRICT" = 1 ]; }; then
+    echo "  SKIPPED: the $row locale row was recorded on another mod set, so the text is not comparable" >&2
+    echo "    golden: $recorded" >&2
+    echo "    here:   $here" >&2
+    SKIPPED=1
+    return
+  fi
+  # english.json IS EVIDENCE AND --update DOES NOT TOUCH IT. It was captured
+  # from the guest as it was before a sentence could be translated, and writing
+  # today's output over it would leave a file that says only what today's guest
+  # says. A sentence whose English was reworded on purpose, or an engine that
+  # renamed one of its own technologies, does move it: read the diff below,
+  # delete the file, and --update records it again.
+  if [ "$UPDATE" = 1 ] && [ "$FAIL" = 0 ] && { [ "$row" != english ] || [ ! -f "$golden" ]; }; then
+    cp "$TMP/resolved-go-$row.json" "$golden" || refuse "could not record $golden"
+    echo "  recorded: $golden"
+    return
+  fi
+  if [ ! -f "$golden" ]; then
+    fail "no golden at $golden; capture it deliberately with: scripts/run-ingame.sh --update"
+    return
+  fi
+  if [ "$row" = english ]; then
+    fail "what a player reads with no translation is not $golden
+        If the English was reworded on purpose, or the engine renamed one of its
+        own technologies, delete that file and run scripts/run-ingame.sh --update"
+  else
+    fail "what a player reads in the $row row is not $golden
+        read the diff, then re-record with scripts/run-ingame.sh --update"
+  fi
+  diff "$golden" "$TMP/resolved-go-$row.json" | cut -c1-400 | head -12 >&2 || true
+}
+
+echo "--- locale ---"
+LOCALE_STARTED=$(date +%s)
+locale_row english en
+locale_row translated de "$LOCALE_FIXTURES/translated.cfg"
+echo "  four engine runs in $(( $(date +%s) - LOCALE_STARTED ))s"
+
+# AND NO ENGLISH IS LEFT IN THE TRANSLATED ROW, asked of the published list of
+# sentences rather than of the golden, which would hold an untranslated line as
+# happily as a translated one. Only a sentence the english row SHOWS is asked
+# about, which takes every run of its English between two values, because the
+# recipe notes all close on the same words; and it is still in English where the
+# longest of those runs is. The number asked about is printed: this one mod does
+# not say every sentence, and TestATranslatedModHasNoEnglishLeft is where every
+# one is reached.
+# shellcheck disable=SC2016
+LEFT="$(jq -rn --slurpfile en "$TMP/resolved-go-english.json" --slurpfile tr "$TMP/resolved-go-translated.json" \
+  --rawfile list "$ROOT/testdata/locale/template.cfg" '
+    def text: [.. | strings] | join("\n");
+    ($en[0] | text) as $en | ($tr[0] | text) as $tr
+    | [ $list | split("\n")[] | select(test("^[a-z-]+=")) | capture("^(?<id>[a-z-]+)=(?<text>.*)$")
+        | . + {runs: [.text | splits("__[0-9]__")]}
+        | select(all(.runs[]; . as $run | $en | contains($run))) ] as $said
+    | [ $said[] | select((.runs | max_by(length) as $run | $tr | contains($run)) or (.id as $id | $tr | contains("«" + $id) | not)) | .id ] as $left
+    | "\($said | length) \($left | join(" "))"')" || refuse "the check for English left in the translated row failed to run"
+if [ "${LEFT%% *}" -lt 15 ]; then
+  fail "the english row shows ${LEFT%% *} of the sentences, too few for the check that they were translated to mean anything"
+elif [ -n "${LEFT#* }" ]; then
+  fail "a player of the translated mod still reads these in English: ${LEFT#* }"
+else
+  echo "  ok: all ${LEFT%% *} sentences the english row shows are translated"
+fi
+
+# ---------------------------------------------------------------------------
 # THE DEMOTE ARM. A second mod, a second mod set, and the one row in this file
 # whose whole subject is that the load DOES NOT STOP.
 # ---------------------------------------------------------------------------
@@ -716,11 +894,11 @@ jqassert "a technology left with no science pack emits an empty unit" "$MDUMP" \
 jqassert "the technology left with no science pack says so in its own tooltip" "$MDUMP" \
   '.technology["fkrecipes-example-steel-riveting"].localised_description ==
    ["", ["?", ["", ["technology-description.fkrecipes-example-steel-riveting"], "\n"], ""],
-    "This game has none of the science packs this research names, so it takes no science pack at all. The reason is in the log."]'
+    said(""; "note-packless"; "This game has none of the science packs this research names, so it takes no science pack at all. The reason is in the log."; [])]'
 jqassert "the custom-cost technology left with no science pack says so in its own tooltip" "$MDUMP" \
   '.technology["fkrecipes-example-chain-forging"].localised_description ==
    ["", ["?", ["", ["technology-description.fkrecipes-example-chain-forging"], "\n"], ""],
-    "This game has none of the science packs this research names, so it takes no science pack at all. The reason is in the log."]'
+    said(""; "note-packless"; "This game has none of the science packs this research names, so it takes no science pack at all. The reason is in the log."; [])]'
 fi  # end of the demote arm, skipped above on an engine with no data.raw.tool
 
 # ---------------------------------------------------------------------------
@@ -863,6 +1041,19 @@ jqassert "every composed locale key in the settings dump rides in the alternativ
      ([$d[] | .. | strings | select(isKey)] | length) as $all
    | ([$d[] | .. | arrays | select(.[0]? == "?") | select(.[-1] | type == "string") | .[1] | select(type == "array") | .[0] | select(isKey)] | length) as $wrapped
    | $all > 0 and $all == $wrapped'
+# AND NO SENTENCE OF THIS LIBRARY'S IS A BARE KEY EITHER, in both dumps of the
+# flipped run, which is the run that carries notes: each one is the first
+# alternative of a table that ends in the English.
+# shellcheck disable=SC2016
+SENTENCES_WRAPPED='def isSentence: type == "string" and startswith("fkrecipes-example-fkrecipes.");
+     ([.. | strings | select(isSentence)] | length) as $all
+   | ([.. | arrays | select(length == 3 and .[0] == "?")
+       | select(.[2] | if type == "array" then .[0] == "" and length > 1 else type == "string" and . != "" end)
+       | .[1] | arrays
+       | if .[0] == "" then .[2] else . end | arrays | .[0] | select(isSentence)] | length) as $wrapped
+   | $all > 0 and $all == $wrapped'
+jqassert "every sentence in the settings dump has the English behind it" "$TMP/raw-settings-rust-flipped.json" "$SENTENCES_WRAPPED"
+jqassert "every sentence in the data dump has the English behind it" "$FDUMP" "$SENTENCES_WRAPPED"
 # WHAT THE SCREEN OWES A PLAYER TYPING INTO A TEXT FIELD, in the engine's own
 # settings dump. Both sentences are the library's own composition, and both
 # answer something a client measurement found stated nowhere a player looks:
@@ -877,10 +1068,11 @@ jqassert "every composed locale key in the settings dump rides in the alternativ
 # The dump carries the localised
 # string TABLE and not the rendered text (--dump-data does not read locale), so
 # what this proves is the shape and the bytes, which is what a later edit would
-# drop. One row per sentence, so a failure names which one went.
+# drop; the locale rows above read the rendered text. One row per sentence, so a
+# failure names which one went.
 jqassert "the text setting's composed description states the length limit" "$DSDUMP" \
   '[.. | objects | select(.name? == "fkrecipes-example-rivet-ingredients") | .localised_description]
-   | length > 0 and all(any(.[]; . == "\nInternal names, as on the default line, up to 2000 characters. The word none empties the list, so the recipe costs nothing to craft."))'
+   | length > 0 and all(any(.[]; . == said("\n"; "text-format-ingredients"; "Internal names, as on the default line, up to 2000 characters. The word none empties the list, so the recipe costs nothing to craft."; ["2000"])))'
 # THE WORD none IS A FEATURE AND IT IS DISCLOSED ON THE ONE KIND THAT TAKES IT.
 # It empties the ingredient list, the recipe reaches the game with no
 # ingredients at all and the engine's derived recycling recipe goes with it, and
@@ -919,13 +1111,13 @@ jqassert "no composed description carries the list-wrap line" "$DSDUMP" \
 # tooltip renders.
 jqassert "the text setting's composed description discloses the ladder" "$DSDUMP" \
   '[.. | objects | select(.name? == "fkrecipes-example-rivet-ingredients") | .localised_description]
-   | length > 0 and all(any(.[]; . == "\nAn entry your mods lack takes the mod'"'"'s next name for it or is left out; two landing on one name are added, so what you craft can be shorter than shown."))'
+   | length > 0 and all(any(.[]; . == said("\n"; "text-ladder-ingredients"; "An entry your mods lack takes the mod'"'"'s next name for it or is left out; two landing on one name are added, so what you craft can be shorter than shown."; [])))'
 jqassert "a packs setting's composed description discloses the ladder in packs" "$DSDUMP" \
   '[.. | objects | select(.name? == "fkrecipes-example-chain-packs") | .localised_description]
-   | length > 0 and all(any(.[]; . == "\nA pack your mods lack takes the mod'"'"'s next name for it or is left out; two landing on one pack are added, so the research can take fewer packs than shown."))'
+   | length > 0 and all(any(.[]; . == said("\n"; "text-ladder-packs"; "A pack your mods lack takes the mod'"'"'s next name for it or is left out; two landing on one pack are added, so the research can take fewer packs than shown."; [])))'
 jqassert "an ingredient dropdown discloses the ladder beside its preset lines" "$DSDUMP" \
   '[.. | objects | select(.name? == "fkrecipes-example-quench-medium") | .localised_description]
-   | length > 0 and all(any(.[]; . == "\nAn entry your mods lack takes the mod'"'"'s next name for it or is left out; two landing on one name are added, so an option can craft a shorter list than it shows."))'
+   | length > 0 and all(any(.[]; . == said("\n"; "dropdown-ladder"; "An entry your mods lack takes the mod'"'"'s next name for it or is left out; two landing on one name are added, so an option can craft a shorter list than it shows."; [])))'
 # AND THE TEXT SETTING BESIDE THAT DROPDOWN CARRIES NO LADDER LINE, which is
 # where the line moved FROM: the lists a player there is choosing between are
 # the dropdown's presets, so the dropdown's own row is where the ladder is
@@ -941,7 +1133,7 @@ jqassert "a text setting beside an ingredient dropdown carries no ladder line" "
 # it" answers no here and leaves the pair silent.
 jqassert "a packs setting beside a cost dropdown discloses the ladder" "$DSDUMP" \
   '[.. | objects | select(.name? == "fkrecipes-example-tips-packs") | .localised_description]
-   | length > 0 and all(any(.[]; . == "\nA pack your mods lack takes the mod'"'"'s next name for it or is left out; two landing on one pack are added, so the research can take fewer packs than shown."))'
+   | length > 0 and all(any(.[]; . == said("\n"; "text-ladder-packs"; "A pack your mods lack takes the mod'"'"'s next name for it or is left out; two landing on one pack are added, so the research can take fewer packs than shown."; [])))'
 # AND THE PACKS VOCABULARY IS THE PACKS ONE, on every packs setting: an
 # ingredient arm composed onto a packs field would tell a player about a craft
 # on a field that prices a research.
@@ -1090,29 +1282,29 @@ jqassert "the described dropdown composes a label for every value it offers" "$D
 
 jqassert "the text setting's composed description states what an unusable text costs" "$DSDUMP" \
   '[.. | objects | select(.name? == "fkrecipes-example-rivet-ingredients") | .localised_description]
-   | length > 0 and all(any(.[]; . == "\nText this mod cannot use is set aside as though it said default; the reason is in the log or the load error."))'
+   | length > 0 and all(any(.[]; . == said("\n"; "text-set-aside"; "Text this mod cannot use is set aside as though it said default; the reason is in the log or the load error."; [])))'
 # WHICH OF THE TWO FIELDS IS DECIDING, which the settings screen cannot show at
 # all: it has no conditional visibility (measured), so a player looking at a
 # text field beside a dropdown has nowhere else to learn that one of them wins.
 # Both sides of the pairing, because the player may be looking at either.
 jqassert "a text setting with no dropdown beside it names its own list" "$DSDUMP" \
   '[.. | objects | select(.name? == "fkrecipes-example-rivet-ingredients") | .localised_description]
-   | length > 0 and all(any(.[]; . == "\nLeave this as default and this mod'"'"'s own list applies; anything else applies instead."))'
+   | length > 0 and all(any(.[]; . == said("\n"; "text-switch-own-list"; "Leave this as default and this mod'"'"'s own list applies; anything else applies instead."; [])))'
 jqassert "a text setting beside a dropdown names the option that decides" "$DSDUMP" \
   '[.. | objects | select(.name? == "fkrecipes-example-quench-ingredients") | .localised_description]
-   | length > 0 and all(any(.[]; . == "\nLeave this as default and the option chosen above decides; anything else applies instead."))'
+   | length > 0 and all(any(.[]; . == said("\n"; "text-switch-above"; "Leave this as default and the option chosen above decides; anything else applies instead."; [])))'
 jqassert "the dropdown says the text setting beside it overrides it" "$DSDUMP" \
   '[.. | objects | select(.name? == "fkrecipes-example-quench-medium") | .localised_description]
-   | length > 0 and all(any(.[]; . == "\nThe setting below applies instead while it does not say default."))'
+   | length > 0 and all(any(.[]; . == said("\n"; "dropdown-switch-below"; "The setting below applies instead while it does not say default."; [])))'
 # A RESEARCH NUMBER STATES ITS RANGE, and beside a research dropdown it states
 # what 0 means: a numeric field on that screen shows no bounds at all, and a 0
 # that silently defers to a dropdown is not something anyone can guess.
 jqassert "a research number beside a dropdown says what 0 means" "$DSDUMP" \
   '[.. | objects | select(.name? == "fkrecipes-example-tips-count") | .localised_description]
-   | length > 0 and all(any(.[]; . == "\nLeave this at 0 and the option chosen above supplies the number; otherwise a whole number up to 100000."))'
+   | length > 0 and all(any(.[]; . == said("\n"; "number-switch-above"; "Leave this at 0 and the option chosen above supplies the number; otherwise a whole number up to 100000."; ["100000"])))'
 jqassert "a research number with no dropdown states its range" "$DSDUMP" \
   '[.. | objects | select(.name? == "fkrecipes-example-chain-seconds") | .localised_description]
-   | length > 0 and all(any(.[]; . == "\nA whole number from 1 to 600."))'
+   | length > 0 and all(any(.[]; . == said("\n"; "number-range"; "A whole number from 1 to 600."; ["1", "600"])))'
 # AN INGREDIENT PRESET IS TWO LINES, not one run of text in two vocabularies.
 # The label before it is the consumer's display prose, which the client
 # truncates at about 37 characters in the closed dropdown; the internal names
@@ -1124,7 +1316,7 @@ jqassert "an ingredient preset puts the internal names on their own line" "$DSDU
     | select(.[2][1]? | type == "array")
     | select(.[2][1][0]? | startswith("string-mod-setting."))
     | .[3]]
-   | length > 0 and all(startswith("\n  to type: "))'
+   | length > 0 and all(.[0] == "?" and (.[2] | startswith("\n  to type: ")))'
 
 # ---------------------------------------------------------------------------
 # THE FLIPPED ROW. Everything above reads the default dump, where no player has
@@ -1201,15 +1393,15 @@ jqassert "the unit carried no level cap its source never had" "$FDUMP" \
 # rather than replacing it. Pinned whole and verbatim: the author's line, a
 # newline, and the library's.
 #
-# ENGLISH LITERALS AND NO LOCALE KEY, deliberately. An UNDEFINED key anywhere in
-# a prototype description deletes the WHOLE description on the client, silently
-# and with exit 0, while the dump below still holds every byte of it (measured
-# on 2.0.77 on a recipe prototype), so no assertion in this file could ever see
-# that happen and the library composes nothing a consumer has to define.
+# THE KEY IS NEVER BARE. An UNDEFINED key anywhere in a prototype description
+# deletes the WHOLE description on the client, silently and with exit 0, while
+# this dump still holds every byte of it (measured on 2.0.77 on a recipe
+# prototype), so the sentence goes out as the consumer's entry with the English
+# behind it. What a player reads either way is the locale rows' to say.
 jqassert "the technology whose pack text was set aside says so in its own tooltip" "$FDUMP" \
   '.technology["fkrecipes-example-hardened-tips"].localised_description ==
    ["", "Every level puts a harder edge on the same tools.",
-    "\nThe stored value of fkrecipes-example-tips-packs could not be used, so the game loaded as though that setting had been left alone. The reason is in the log."]'
+    said("\n"; "note-value-set-aside"; "The stored value of fkrecipes-example-tips-packs could not be used, so the game loaded as though that setting had been left alone. The reason is in the log."; ["fkrecipes-example-tips-packs"])]'
 # AND THE RESEARCH THAT COPIES IT costs what the source ended up costing, the
 # player's numbers and the tier's fallen-back packs included, and its own
 # tooltip POINTS at the source rather than repeating a sentence that names a
@@ -1221,7 +1413,7 @@ jqassert "the copied research costs what the fallen-back source costs" "$FDUMP" 
 jqassert "the copied research points at its source in its own tooltip" "$FDUMP" \
   '.technology["fkrecipes-example-tip-finishing"].localised_description ==
    ["", ["?", ["", ["technology-description.fkrecipes-example-tip-finishing"], "\n"], ""],
-    "This research costs what fkrecipes-example-hardened-tips costs, and the description of that research says what happened to its cost in this game."]'
+    said(""; "note-cost-copied"; "This research costs what fkrecipes-example-hardened-tips costs, and the description of that research says what happened to its cost in this game."; ["fkrecipes-example-hardened-tips"])]'
 # AND A PROTOTYPE NOTHING FELL BACK ON CARRIES NO NOTE, which is what says the
 # line is a consequence of the fallback rather than something every prototype
 # now has. The chain recipe in this row took the list the player TYPED, so
@@ -1236,14 +1428,15 @@ jqassert "a recipe with no fallback carries the author's description and no note
 # 266 bytes with its newline for this setting's name, 265 without it. Until the
 # library chunked it, this exact row exited 1 with no dump at all, which is the
 # lock-out the fallback exists to prevent reintroduced by the fallback's own
-# disclosure. The four elements are pinned WHOLE: the author's own sentence
-# first, then the note split at a word boundary, and the engine concatenates
-# them back into one sentence for the player.
+# disclosure. It is pinned WHOLE: the author's own sentence first, then the
+# note, whose English is split at a word boundary and which the engine
+# concatenates back into one sentence for the player.
 jqassert "the recipe whose ingredient text was set aside says so in its own tooltip" "$FDUMP" \
   '.recipe["fkrecipes-example-hardened-steel-plate-quenching"].localised_description ==
    ["", "Quench the plate, then temper it back to workable.",
-    "\nThe stored value of fkrecipes-example-quench-ingredients could not be used, so the game loaded as though that setting had been left alone. The reason is in the log. Changing a ",
-    "recipe empties an assembling machine'"'"'s input slots of anything the new list does not use."]'
+    saidIn("\n"; "note-value-set-aside-recipe"; ["fkrecipes-example-quench-ingredients"];
+      ["", "\nThe stored value of fkrecipes-example-quench-ingredients could not be used, so the game loaded as though that setting had been left alone. The reason is in the log. Changing a ",
+       "recipe empties an assembling machine'"'"'s input slots of anything the new list does not use."])]'
 # AND NO ELEMENT OF ANY LOCALISED STRING IN THE WHOLE DUMP IS OVER THE CEILING,
 # base's own prototypes included. This is the general form of the assertion
 # above and the one that does not have to be re-written when a sentence moves: a

@@ -2,10 +2,12 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
+use crate::phrase::{say, Said};
 use crate::plan::{Lib, SettingKind};
 use crate::settings::{
     text_description, text_format_line, text_ladder_line, Presets, TEXT_FALLBACK_LINE,
 };
+use crate::translation::translation_findings;
 use crate::value::Value;
 
 /// How many problems a report names before it stops. A generated or badly
@@ -84,6 +86,14 @@ impl Lib {
     /// never recipes or technologies, so the silence is structural: there is
     /// no exclusion to forget. See
     /// `description_ref`.
+    ///
+    /// THE LIBRARY'S OWN SENTENCES ARE A FOURTH CLASS, and one it does police:
+    /// an entry under `[<mod>-fkrecipes]` that matches no sentence, is blank,
+    /// loses a value or a word the player types is a finding, and so is a
+    /// section that was meant to be that one. An ABSENT entry is not, because
+    /// the sentence then reads in English and a mod that translates nothing owes
+    /// nothing. [`Lib::missing_translations`] is the report that names those,
+    /// and [`Lib::locale_template`] is the list. See `translation_findings`.
     ///
     /// A DESCRIPTION IS OPTIONAL HERE, AND THAT IS A DELIBERATE DIVERGENCE
     /// from BetterBeltBalancer, which requires one. The engine's failure mode
@@ -262,7 +272,7 @@ impl Lib {
             }
         }
 
-        // (3) and (5): entries that match nothing, in FILE order. A
+        // (3): entries that match nothing, in FILE order. A
         // description is optional, so it is never reported missing, and it is
         // orphan-checked exactly like a name: a renamed setting leaves both
         // behind.
@@ -322,7 +332,12 @@ impl Lib {
             }
         }
 
-        // (4): <setting>-<value> is a FLAT namespace, so two settings whose
+        // (4): this library's own sentences, where the file translates any. An
+        // entry that is there and wrong is a finding; one that is not there is
+        // not.
+        findings.extend(translation_findings(&prefix, &sections));
+
+        // (5): <setting>-<value> is a FLAT namespace, so two settings whose
         // names are prefixes of one another can produce one key for two
         // values, and the engine keeps whichever came last. Nothing catches
         // that but this.
@@ -587,7 +602,7 @@ impl Lib {
     pub(crate) fn guarded_text_description(
         &self,
         prefix: &str,
-    ) -> Option<(Value, String, bool, bool)> {
+    ) -> Option<(Value, Said, bool, bool)> {
         self.settings
             .iter()
             .enumerate()
@@ -598,6 +613,7 @@ impl Lib {
                 let ladder = self.text_carries_ladder_line(i);
                 (
                     text_description(
+                        prefix,
                         self.setting_description_head(i, &s.emitted_name(prefix)),
                         "",
                         &line,
@@ -628,7 +644,7 @@ impl Lib {
 /// saying which kind of dropdown, and the kind is the whole of the rule.
 pub(crate) fn composed_text_lines_missing(
     desc: &Value,
-    switch_line: &str,
+    switch_line: &Said,
     ingredients: bool,
     ladder: bool,
 ) -> Vec<String> {
@@ -639,7 +655,7 @@ pub(crate) fn composed_text_lines_missing(
     let mut want = Vec::new();
     if ladder {
         want.push((
-            String::from(text_ladder_line(ingredients)),
+            text_ladder_line(ingredients),
             "no line about a name in the list this game does not have",
         ));
     }
@@ -648,15 +664,15 @@ pub(crate) fn composed_text_lines_missing(
         "no line about the format and the length limit",
     ));
     want.push((
-        String::from(switch_line),
+        switch_line.clone(),
         "no line about which field decides while the text says default",
     ));
     want.push((
-        String::from(TEXT_FALLBACK_LINE),
+        say(TEXT_FALLBACK_LINE, &[]),
         "no line about what happens to a text this mod cannot use",
     ));
     for (line, missing) in want {
-        if !localised_carries(desc, &line) {
+        if !localised_carries(desc, &line.text("\n")) {
             out.push(format!(
                 "the library composes {} onto a text setting's description; a text setting's description carries one, so this is a defect in fkrecipes and not in this locale file",
                 missing
@@ -676,7 +692,7 @@ pub(crate) fn composed_text_lines_missing(
 /// here at all. A top-level scan would therefore be a claim about the shape of
 /// the composition rather than about the lines, and it would go quietly wrong
 /// the day a line moves into a group. This asks only what the guard needs.
-fn localised_carries(v: &Value, want: &str) -> bool {
+pub(crate) fn localised_carries(v: &Value, want: &str) -> bool {
     match v {
         Value::Str(s) => s == want,
         Value::Arr(items) => items.iter().any(|item| localised_carries(item, want)),
@@ -684,14 +700,14 @@ fn localised_carries(v: &Value, want: &str) -> bool {
     }
 }
 
-struct LocaleEntry {
-    key: String,
-    value: String,
+pub(crate) struct LocaleEntry {
+    pub(crate) key: String,
+    pub(crate) value: String,
 }
 
-struct LocaleSect {
-    name: String,
-    entries: Vec<LocaleEntry>,
+pub(crate) struct LocaleSect {
+    pub(crate) name: String,
+    pub(crate) entries: Vec<LocaleEntry>,
     /// Indexes into `entries`, ordered by key, so a lookup is a binary search
     /// rather than a scan. A file with tens of thousands of entries is a real
     /// shape (one generated file per language), and the scan it replaces was
@@ -702,7 +718,7 @@ struct LocaleSect {
 impl LocaleSect {
     /// Binary-searches the section for a key. The first result is the position
     /// in `sorted`, which is where an insert belongs when the second is false.
-    fn find(&self, key: &str) -> (usize, bool) {
+    pub(crate) fn find(&self, key: &str) -> (usize, bool) {
         let pos = self
             .sorted
             .partition_point(|&i| self.entries[i].key.as_str() < key);
@@ -778,7 +794,7 @@ fn game_key_advisory(full: &str, key: &str, raw: &str) -> String {
     )
 }
 
-fn locale_show(s: &str) -> String {
+pub(crate) fn locale_show(s: &str) -> String {
     if s != s.trim() {
         return format!("\"{}\"", s);
     }
@@ -807,7 +823,7 @@ fn locale_show(s: &str) -> String {
 ///
 /// Anything else is a finding rather than a silent skip: a line the parser does
 /// not understand is a line the player does not get.
-fn parse_locale(cfg: &str) -> (Vec<LocaleSect>, Vec<String>) {
+pub(crate) fn parse_locale(cfg: &str) -> (Vec<LocaleSect>, Vec<String>) {
     let mut sections: Vec<LocaleSect> = Vec::new();
     let mut findings: Vec<String> = Vec::new();
     let mut current: Option<usize> = None;
@@ -1799,23 +1815,25 @@ fkrecipes-example-quench-medium-water=Water
     #[test]
     fn composed_text_lines_missing_guards_the_composed_lines() {
         use crate::locale::composed_text_lines_missing;
+        use crate::phrase::{say, Said};
         use crate::settings::{
             text_description, text_format_line, text_ladder_line, TEXT_FALLBACK_LINE,
+            TEXT_SWITCH_ABOVE, TEXT_SWITCH_OWN_LIST,
         };
         use crate::value::Value;
 
         const FULL: &str = "steelworks-axe-ingredients";
-        const SWITCH: &str =
-            "\nLeave this as default and this mod's own list applies; anything else applies instead.";
+        let switch = &say(TEXT_SWITCH_OWN_LIST, &[]);
         let whole = text_description(
+            "steelworks-",
             locale_ref("mod-setting-description", FULL, FULL),
             "1 steel-plate",
-            SWITCH,
+            switch,
             true,
             true,
         );
         assert_eq!(
-            composed_text_lines_missing(&whole, SWITCH, true, true),
+            composed_text_lines_missing(&whole, switch, true, true),
             Vec::<String>::new()
         );
         // AND THE PACKS COMPOSITION IS CLEAN UNDER THE PACKS RULE. The ladder
@@ -1823,72 +1841,73 @@ fkrecipes-example-quench-medium-water=Water
         // kind, so a rule asked about the wrong kind reports a healthy
         // description as broken.
         let packs = text_description(
+            "steelworks-",
             locale_ref(
                 "mod-setting-description",
                 "steelworks-axe-packs",
                 "steelworks-axe-packs",
             ),
             "1 automation-science-pack",
-            SWITCH,
+            switch,
             false,
             true,
         );
         assert_eq!(
-            composed_text_lines_missing(&packs, SWITCH, false, true),
+            composed_text_lines_missing(&packs, switch, false, true),
             Vec::<String>::new()
         );
         // AND THE COMPOSITION BESIDE A DROPDOWN IS CLEAN UNDER THE RULE THAT
         // KNOWS IT HAS NO LADDER LINE. This is the shape the customizer was
         // designed for, so a guard that got this wrong would fire on the
         // commonest plan there is.
-        const BESIDE: &str =
-            "\nLeave this as default and the option chosen above decides; anything else applies instead.";
+        let above = &say(TEXT_SWITCH_ABOVE, &[]);
         let beside = text_description(
+            "steelworks-",
             locale_ref("mod-setting-description", FULL, FULL),
             "1 steel-plate",
-            BESIDE,
+            above,
             true,
             false,
         );
         assert_eq!(
-            composed_text_lines_missing(&beside, BESIDE, true, false),
+            composed_text_lines_missing(&beside, above, true, false),
             Vec::<String>::new()
         );
         // AND THE SAME COMPOSITION UNDER THE OTHER ARM IS NOT CLEAN, which is
         // what says the flag is read at all: a rule told to expect a ladder
         // line over a description that correctly has none reports that line.
         assert_eq!(
-            composed_text_lines_missing(&beside, BESIDE, true, true),
+            composed_text_lines_missing(&beside, above, true, true),
             ["the library composes no line about a name in the list this game does not have onto a text setting's description; a text setting's description carries one, so this is a defect in fkrecipes and not in this locale file"]
         );
 
         // The same composition with one line taken out of it, which is the
         // only way to reach the finding: nothing a consumer declares composes
         // a description missing a line.
-        let without = |line: &str| match &whole {
+        let without = |line: &Said| match &whole {
             Value::Arr(items) => Value::Arr(
                 items
                     .iter()
-                    .filter(|v| !matches!(v, Value::Str(s) if s == line))
+                    .filter(|v| !crate::tests::says_as(v, line))
                     .cloned()
                     .collect(),
             ),
             _ => unreachable!("the composition is an array"),
         };
         assert_eq!(
-            composed_text_lines_missing(&without(text_ladder_line(true)), SWITCH, true, true),
+            composed_text_lines_missing(&without(&text_ladder_line(true)), switch, true, true),
             ["the library composes no line about a name in the list this game does not have onto a text setting's description; a text setting's description carries one, so this is a defect in fkrecipes and not in this locale file"]
         );
         assert_eq!(
-            composed_text_lines_missing(&without(&text_format_line(true)), SWITCH, true, true),
+            composed_text_lines_missing(&without(&text_format_line(true)), switch, true, true),
             ["the library composes no line about the format and the length limit onto a text setting's description; a text setting's description carries one, so this is a defect in fkrecipes and not in this locale file"]
         );
         assert_eq!(
-            composed_text_lines_missing(&without(SWITCH), SWITCH, true, true),
+            composed_text_lines_missing(&without(switch), switch, true, true),
             ["the library composes no line about which field decides while the text says default onto a text setting's description; a text setting's description carries one, so this is a defect in fkrecipes and not in this locale file"]
         );
         assert_eq!(
-            composed_text_lines_missing(&without(TEXT_FALLBACK_LINE), SWITCH, true, true),
+            composed_text_lines_missing(&without(&say(TEXT_FALLBACK_LINE, &[])), switch, true, true),
             ["the library composes no line about what happens to a text this mod cannot use onto a text setting's description; a text setting's description carries one, so this is a defect in fkrecipes and not in this locale file"]
         );
         // THE LADDER LINE AND THE FORMAT LINE ARE PER KIND, and the rule asked
@@ -1897,7 +1916,7 @@ fkrecipes-example-quench-medium-water=Water
         // ladder line and the packs format line, exactly as if both had been
         // deleted.
         assert_eq!(
-            composed_text_lines_missing(&whole, SWITCH, false, true),
+            composed_text_lines_missing(&whole, switch, false, true),
             [
                 "the library composes no line about a name in the list this game does not have onto a text setting's description; a text setting's description carries one, so this is a defect in fkrecipes and not in this locale file",
                 "the library composes no line about the format and the length limit onto a text setting's description; a text setting's description carries one, so this is a defect in fkrecipes and not in this locale file",
@@ -1913,7 +1932,7 @@ fkrecipes-example-quench-medium-water=Water
             ))]),
         ]);
         assert_eq!(
-            composed_text_lines_missing(&stripped, SWITCH, true, true),
+            composed_text_lines_missing(&stripped, switch, true, true),
             [
                 "the library composes no line about a name in the list this game does not have onto a text setting's description; a text setting's description carries one, so this is a defect in fkrecipes and not in this locale file",
                 "the library composes no line about the format and the length limit onto a text setting's description; a text setting's description carries one, so this is a defect in fkrecipes and not in this locale file",
@@ -1941,8 +1960,9 @@ fkrecipes-example-quench-medium-water=Water
     /// own.
     #[test]
     fn the_drift_guard_inspects_the_first_text_setting_only() {
+        use crate::phrase::say;
         use crate::plan::{Ingredient, ItemSpec, Pack};
-        use crate::settings::text_description;
+        use crate::settings::{text_description, TEXT_SWITCH_ABOVE, TEXT_SWITCH_OWN_LIST};
 
         let mut lib = Lib::new();
         lib.bool_setting("hint", true);
@@ -1959,23 +1979,23 @@ fkrecipes-example-quench-medium-water=Water
         // rendering. AND THE LINE AND THE KIND COME BACK BESIDE IT, because the
         // rule cannot recompute a line that names a neighbouring setting, nor
         // the format line whose bytes depend on which of the two kinds this is.
-        const OWN: &str =
-            "\nLeave this as default and this mod's own list applies; anything else applies instead.";
+        let own = say(TEXT_SWITCH_OWN_LIST, &[]);
         assert_eq!(
             lib.guarded_text_description("steelworks-"),
             Some((
                 text_description(
+                    "steelworks-",
                     locale_ref(
                         "mod-setting-description",
                         "steelworks-axe-ingredients",
                         "steelworks-axe-ingredients"
                     ),
                     "",
-                    OWN,
+                    &own,
                     true,
                     true
                 ),
-                String::from(OWN),
+                own,
                 true,
                 true
             ))
@@ -1985,23 +2005,23 @@ fkrecipes-example-quench-medium-water=Water
         // beside it hands the guard a composition with no ladder line in it,
         // and the flag that says so. Deriving that from the switch line's
         // wording instead would be a second spelling of `text_switch_dropdown`.
-        const BESIDE: &str =
-            "\nLeave this as default and the option chosen above decides; anything else applies instead.";
+        let above = &say(TEXT_SWITCH_ABOVE, &[]);
         assert_eq!(
             customizer_plan().guarded_text_description("fkrecipes-example-"),
             Some((
                 text_description(
+                    "fkrecipes-example-",
                     locale_ref(
                         "mod-setting-description",
                         "fkrecipes-example-quench-ingredients",
                         "fkrecipes-example-quench-ingredients"
                     ),
                     "",
-                    BESIDE,
+                    above,
                     true,
                     false
                 ),
-                String::from(BESIDE),
+                above.clone(),
                 true,
                 false
             ))
@@ -2013,23 +2033,22 @@ fkrecipes-example-quench-medium-water=Water
         // ladder line, and the flag that says to look for it. A guard keyed on
         // "is there a dropdown" answers false here and would stop watching the
         // line on every research-cost plan there is.
-        const COST: &str =
-            "\nLeave this as default and the option chosen above decides; anything else applies instead.";
         assert_eq!(
             packs_beside_cost_dropdown_plan().guarded_text_description("steelworks-"),
             Some((
                 text_description(
+                    "steelworks-",
                     locale_ref(
                         "mod-setting-description",
                         "steelworks-tips-packs",
                         "steelworks-tips-packs"
                     ),
                     "",
-                    COST,
+                    above,
                     false,
                     true
                 ),
-                String::from(COST),
+                above.clone(),
                 false,
                 true
             ))

@@ -147,8 +147,8 @@ func TestCostOfTechCopiesWhatTheSourceSettledOn(t *testing.T) {
 			}
 			want := "<absent>"
 			if c.noted {
-				want = `["", ["?", ["", ["technology-description.steelworks-lane-balancer"], "` + "\n" + `"], ""], "` +
-					copiedCostNote("steelworks-balancer") + `"]`
+				want = `["", ["?", ["", ["technology-description.steelworks-lane-balancer"], "` + "\n" + `"], ""], ` +
+					noteOf("", copiedCostNote("steelworks-balancer")) + `]`
 			}
 			if got := renderedField(cp, "localised_description"); got != want {
 				t.Errorf("the copy's description is\n %s\nwant\n %s", got, want)
@@ -185,7 +185,7 @@ func TestCostOfTechChainsInDeclarationOrder(t *testing.T) {
 		t.Errorf("the third link hangs off %s, want the second", got)
 	}
 	if got, want := renderedField(protoNamed(t, ops, "technology", "steelworks-third"), "localised_description"),
-		`["", "The last link.", "`+"\n"+copiedCostNote("steelworks-second")+`"]`; got != want {
+		`["", "The last link.", `+noteOf("\n", copiedCostNote("steelworks-second"))+`]`; got != want {
 		t.Errorf("the third link's description is\n %s\nwant\n %s", got, want)
 	}
 }
